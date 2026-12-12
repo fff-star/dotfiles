@@ -1,0 +1,299 @@
+#!/usr/bin/env bash
+# Offline regression tests. No root privileges, network or system changes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source ./post-install.sh
+root=$(mktemp -d)
+trap 'rm -rf -- "$root"' EXIT
+export HOME="$root/test home" SHELL=/bin/bash XDG_SESSION_TYPE=wayland
+export XDG_CONFIG_HOME="$HOME/custom config" XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
+config=$XDG_CONFIG_HOME data=$XDG_DATA_HOME state=$XDG_STATE_HOME
+rime="$data/fcitx5/rime"
+mkdir -p "$HOME"
+export TMPDIR="$root"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# Only local fixture clones are possible, even if the upstream URL changes.
+export GIT_ALLOW_PROTOCOL=file
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$root/ice.insteadOf"
+export GIT_CONFIG_VALUE_0=https://github.com/iDvel/rime-ice.git
+
+check() { grep -Fq -- "$2" "$1" || die "Missing '$2' in $1"; }
+fresh() { work=$(mktemp -d); backup=''; }
+sudo() { echo "$*" >> "$TMPDIR/packages"; }
+im-config() {
+    [[ $1 == -n && $2 == fcitx5 && $HOME == "$work/debian" ]] || die 'Wrong im-config call'
+    echo 'run_im fcitx5' > "$HOME/.xinputrc"
+}
+export -f sudo
+bash -n post-install.sh
+./post-install.sh --dry-run > "$root/preview" <<<'10
+6,6
+
+
+
+'
+check "$root/preview" "Choose numbers"
+check "$root/preview" "Selected: 6"
+check "$root/preview" "Preview only"
+./post-install.sh > "$root/quit" <<<'q'
+if (( EUID != 0 )); then
+    ./post-install.sh > "$root/cancel" <<<'1
+n
+n
+n'
+    check "$root/cancel" "Cancelled"
+fi
+[[ ! -e $root/packages && -z $(ls -A "$HOME") ]]
+if ./post-install.sh --dry-run </dev/null 2>/dev/null >/dev/null; then die "Unexpected success on EOF"; fi
+echo 'PASS  preview, invalid input, quit, cancellation and EOF'
+
+if (( EUID != 0 )); then
+    (
+        sudo() { return 73; }
+        export -f sudo
+        rc=0
+        printf '6\nn\nn\ny\ny\n' | ./post-install.sh > "$root/failed-install" || rc=$?
+        [[ $rc == 73 && -z $(ls -A "$HOME") ]]
+    )
+    echo 'PASS  package-manager failure stops before user configuration'
+fi
+
+PRETTY_NAME=Test
+for ID in debian fedora; do
+    menu >/dev/null <<<'all
+
+y
+y
+y
+y'
+    plan
+    [[ $groups == '1 2 3 4 5 6 7 8 9' && $apply_dotfiles == no && $login == yes && $ice == yes && $nerd == yes ]]
+    [[ " ${packages[*]} " == *' fcitx5-rime '* ]]
+    if [[ $ID == debian ]]; then
+        [[ " ${packages[*]} " == *' librime-plugin-lua '* && " ${packages[*]} " != *' brise '* ]]
+    else
+        [[ " ${packages[*]} " == *' librime-lua '* && " ${packages[*]} " == *' brise '* ]]
+    fi
+    menu >/dev/null <<<'1
+y
+n'
+    plan
+    [[ $apply_dotfiles == yes && ${packages[*]} == *zsh* ]]
+    if [[ $ID == debian ]]; then
+        [[ " ${packages[*]} " != *' neovim '* && -n $nvim_arch && -n $ts_arch ]]
+    else
+        [[ " ${packages[*]} " == *' neovim '* && ${packages[*]} == *tree-sitter-cli* ]]
+    fi
+    for pkg in gcc clang cmake ninja-build gdb; do
+        [[ " ${packages[*]} " == *" $pkg "* ]] || die "Missing $pkg in group 1 on $ID"
+    done
+    if [[ $ID == debian ]]; then
+        [[ ${packages[*]} == *build-essential* && ${packages[*]} == *clangd* ]]
+    else
+        [[ ${packages[*]} == *gcc-c++* && ${packages[*]} == *clang-tools-extra* ]]
+    fi
+    [[ ${packages[*]} != *fcitx* && ${packages[*]} != *cargo* && ${packages[*]} != *golang* ]]
+    menu >/dev/null <<<'2
+n'
+    plan
+    [[ $apply_dotfiles == no && ${packages[*]} == *rust* && ${packages[*]} == *cargo* ]]
+    [[ ${packages[*]} != *golang* && ${packages[*]} != *neovim* && ${packages[*]} != *clang* ]]
+    menu >/dev/null <<<'3
+n'
+    plan
+    [[ ${packages[*]} == *golang* && ${packages[*]} != *cargo* && ${packages[*]} != *rust* ]]
+    menu >/dev/null <<< $'\n\n\n\n\n'
+    [[ $groups == '1 4 5 6' && $apply_dotfiles == no ]]
+    plan
+    [[ ${packages[*]} == *clang* && ${packages[*]} != *cargo* && ${packages[*]} != *golang* ]]
+    groups='2 3 4 5 6 7 8 9'
+    plan
+    [[ ${packages[*]} != *clang* && ${packages[*]} != *cmake* && ${packages[*]} != *gcc* ]]
+done
+echo 'PASS  Debian and Fedora package selection'
+if (( EUID != 0 )); then
+    chezmoi() { echo "$*" >> "$TMPDIR/chezmoi.log"; }
+    export -f chezmoi
+    printf '2\nn\ny\n' | ./post-install.sh > "$root/skip"
+    [[ ! -e $root/chezmoi.log ]]
+    printf '3\ny\ny\n' | ./post-install.sh > "$root/apply"
+    check "$root/chezmoi.log" "--source $PWD apply --less-interactive"
+    [[ $(wc -l < "$root/chezmoi.log") == 1 ]]
+    unset -f chezmoi
+    echo 'PASS  independent chezmoi skip and apply'
+fi
+
+mkdir -p "$rime/pinyin_simp.userdb" "$config/fcitx5" "$rime/sync"
+echo learned > "$rime/pinyin_simp.userdb/data"
+echo device > "$rime/sync/id"
+echo original > "$rime/default.custom.yaml"
+echo personal > "$rime/custom_phrase.txt"
+echo profile > "$config/fcitx5/profile"
+echo 'run_im ibus' > "$HOME/.xinputrc"
+fresh
+ID=debian manager=apt-get
+apt-get() { die "Unprivileged apt-get"; }
+menu >/dev/null <<<'6
+n
+n
+n'
+plan
+install_packages
+check "$root/packages" 'apt-get update'
+check "$root/packages" 'apt-get install -y --no-remove'
+[[ ${packages[*]} != *librime-plugin-lua* ]]
+configure_input
+check "$backup/home/.xinputrc" 'run_im ibus'
+check "$backup/config/fcitx5/profile" profile
+check "$backup/data/fcitx5/rime/default.custom.yaml" original
+check "$config/environment.d/fcitx5.conf" GTK_IM_MODULE=fcitx
+check "$HOME/.xinputrc" 'run_im fcitx5'
+check "$config/fcitx5/profile" DefaultIM=rime
+check "$rime/default.custom.yaml" double_pinyin_mspy
+if grep -q rime_ice "$rime/default.custom.yaml"; then die "Unexpected Ice schema"; fi
+echo 'PASS  simulated Debian X11, IBus switch, stock schemas and backup'
+
+ID=fedora manager=dnf
+dnf() { die "Unexpected repoquery"; }
+session=wayland ice=yes
+plan
+install_packages
+check "$root/packages" 'dnf install -y'
+fresh
+if ( set -e; configure_input ) 2>/dev/null; then die 'Unexpected successful clone'; fi
+check "$config/environment.d/fcitx5.conf" GTK_IM_MODULE=fcitx
+[[ ! -e $config/autostart && ! -e $rime/rime_ice.dict.yaml ]]
+echo 'PASS  failed Rime Ice download leaves settings unchanged'
+
+mkdir -p "$root/ice"/{cn_dicts,en_dicts,lua,opencc}
+for name in cn_dicts/base.dict.yaml en_dicts/sample lua/sample opencc/sample {rime_ice,melt_eng,radical_pinyin}.{dict,schema}.yaml symbols{,_caps}_v.yaml default.custom.yaml custom_phrase.txt; do
+    echo sample > "$root/ice/$name"
+done
+git init -q "$root/ice"
+git -C "$root/ice" add .
+git -C "$root/ice" -c user.name=Tester -c user.email=test@example.invalid commit -qm fixture
+for pass in 1 2; do
+    fresh
+    configure_input
+    check "$config/environment.d/fcitx5.conf" GTK_IM_MODULE=wayland
+    check "$config/environment.d/fcitx5.conf" XMODIFIERS=@im=fcitx
+    check "$config/autostart/org.fcitx.Fcitx5.desktop" Exec=fcitx5
+    check "$rime/default.custom.yaml" F4
+    [[ $(sed -n 's/^    - schema: //p' "$rime/default.custom.yaml" | paste -sd ' ') == 'rime_ice pinyin_simp luna_pinyin double_pinyin_mspy' ]]
+    check "$rime/custom_phrase.txt" personal
+    check "$rime/pinyin_simp.userdb/data" learned
+    check "$rime/sync/id" device
+    check "$rime/cn_dicts/base.dict.yaml" sample
+    if (( pass == 2 )); then [[ -z $backup ]]; fi
+done
+echo 'PASS  Fedora Wayland, local Git clone, F4 order, user data and rerun'
+
+# Check the independent groups and optional packages on both distributions.
+apt-cache() { printf 'Package: eza\nPackage: niri\n'; }
+dnf() { printf 'niri\nmpd\n'; }
+for ID in debian fedora; do
+    if [[ $ID == debian ]]; then manager=apt-get; else manager=dnf; fi
+    for groups in 4 5 7 8 9; do
+        nerd=yes
+        plan
+        : > "$root/packages"
+        install_packages 2>"$root/warnings"
+        case $groups in
+            4)
+                check "$root/packages" 'foot fuzzel wl-clipboard'
+                check "$root/packages" 'niri'
+                check "$root/warnings" 'ghostty unavailable'
+                if grep -q 'ghostty' "$root/packages"; then die "Installed missing optional package"; fi ;;
+            5) check "$root/packages" 'fontconfig'; check "$root/packages" 'unzip' ;;
+            7) check "$root/packages" 'latexmk'; check "$root/packages" 'texlive-xetex' ;;
+            8) check "$root/packages" 'mpc ncmpcpp'; check "$root/packages" 'mpd' ;;
+            9) check "$root/packages" 'qutebrowser' ;;
+        esac
+    done
+done
+echo 'PASS  Wayland, fonts, TeX, music, browser and unavailable optional packages'
+
+# No external downloads: use local archives to exercise curl/unzip failure paths.
+font_dir="$data/fonts/0xProto"
+mkdir -p "$font_dir" "$root/ttf"
+regular=0xProtoNerdFont-Regular.ttf
+echo original > "$font_dir/$regular"
+curl() { cp "$root/download" "$work/font.zip"; }
+fc-scan() { if grep -q '^valid$' "$3"; then echo '0xProto Nerd Font'; fi; }
+fc-cache() { [[ -s $1/$regular ]]; }
+fc-match() { echo '0xProto Nerd Font'; }
+fresh
+if (install_font) 2>/dev/null; then die 'Unexpected success after download failure'; fi
+echo corrupt > "$root/download"
+fresh
+if (install_font) 2>/dev/null; then die 'Accepted corrupt archive'; fi
+echo valid > "$root/ttf/$regular"
+echo invalid > "$root/ttf/0xProtoNerdFont-Z.ttf"
+zip -qj "$root/assets.zip" "$root/ttf/"*.ttf
+cp "$root/assets.zip" "$root/download"
+fresh
+if (install_font) 2>/dev/null; then die 'Accepted corrupt font'; fi
+check "$font_dir/$regular" original
+zip -qj "$root/good.zip" "$root/ttf/$regular"
+cp "$root/good.zip" "$root/download"
+fresh
+install_font
+check "$backup/data/fonts/0xProto/$regular" original
+check "$font_dir/$regular" valid
+fresh
+install_font
+[[ -z $backup ]]
+echo 'PASS  failed font download, corrupt ZIP, invalid face, backup and rerun'
+
+# Run the Debian release installer against synthetic, local GitHub assets.
+# Both compressed payloads are real, and verification uses real SHA-256.
+ID=debian groups=1 login=no
+plan
+assets="$root/assets"
+mkdir -p "$assets/nvim-linux-$nvim_arch/bin" "$HOME/.local/bin"
+echo previous > "$HOME/.local/bin/nvim"
+cat > "$assets/nvim-linux-$nvim_arch/bin/nvim" <<'STUB'
+#!/usr/bin/env bash
+[[ $* == *'nvim-0.12'* ]]
+STUB
+chmod +x "$assets/nvim-linux-$nvim_arch/bin/nvim"
+tar -C "$assets" -czf "$assets/nvim-linux-$nvim_arch.tar.gz" "nvim-linux-$nvim_arch"
+cli="tree-sitter-linux-$ts_arch.gz"
+make_cli() { printf '#!/bin/sh\necho tree-sitter %s\n' "$1" | gzip > "$assets/$cli"; }
+curl() {
+    local output url asset hash
+    while (( $# )); do
+        if [[ $1 == -o ]]; then output=$2; shift 2; else url=$1; shift; fi
+    done
+    case "$url" in
+        https://api.github.com/repos/neovim/neovim/releases/latest) asset="nvim-linux-$nvim_arch.tar.gz" ;;
+        https://api.github.com/repos/tree-sitter/tree-sitter/releases/latest) asset=$cli ;;
+        https://github.com/*/releases/download/v1.2.3/*) cp "$assets/${url##*/}" "$output"; return ;;
+        *) die "Unexpected URL: $url" ;;
+    esac
+    hash=$(sha256sum "$assets/$asset")
+    if [[ $asset == "$cli" && $corrupt == yes ]]; then hash=$(printf '%064d' 0); fi
+    printf '{"tag_name":"v1.2.3","assets":[{"name":"%s","digest":"sha256:%s"}]}' "$asset" "${hash%% *}" > "$output"
+}
+make_cli 0.26.1
+corrupt=yes
+fresh
+if (install_debian_editor) >"$root/err" 2>&1; then die 'Bad checksum accepted'; fi
+check "$root/err" 'Checksum mismatch'
+check "$HOME/.local/bin/nvim" previous
+corrupt=no
+make_cli 0.25.0
+fresh
+if (install_debian_editor) >"$root/err" 2>&1; then die 'Old CLI accepted'; fi
+check "$root/err" 'requires tree-sitter-cli'
+check "$HOME/.local/bin/nvim" previous
+make_cli 0.26.1
+fresh
+install_debian_editor
+check "$backup/home/.local/bin/nvim" previous
+[[ -x $HOME/.local/bin/nvim && -x $HOME/.local/bin/tree-sitter ]]
+[[ $("$HOME/.local/bin/tree-sitter" --version) == 'tree-sitter 0.26.1' ]]
+fresh
+install_debian_editor
+[[ -z $backup ]]
+echo 'PASS  Debian editor downloads, checksums, minimum versions, links, backup and rerun'

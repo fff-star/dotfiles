@@ -2,6 +2,10 @@ case $- in
     *i*) ;;
       *) return;;
 esac
+# Prefer per-user tools installed by post-install.sh.
+if [[ -d $HOME/.local/bin && ${PATH%%:*} != "$HOME/.local/bin" ]]; then
+    export PATH="$HOME/.local/bin:$PATH"
+fi
 # general set
 HISTSIZE=4000
 HISTFILESIZE=4000
@@ -18,7 +22,14 @@ clear-screen() {
 bind -m vi-command -x '"\C-l": clear-screen'
 bind -m vi-insert  -x '"\C-l": clear-screen'
 # fzf set 
-command -v fzf >/dev/null 2>&1 && eval "$(fzf --bash)"
+if command -v fzf >/dev/null 2>&1; then
+    if fzf_bindings=$(fzf --bash 2>/dev/null); then
+        eval "$fzf_bindings"
+    elif [[ -r /usr/share/doc/fzf/examples/key-bindings.bash ]]; then
+        source /usr/share/doc/fzf/examples/key-bindings.bash
+    fi
+    unset fzf_bindings
+fi
 
 alias rm="rm -I";
 alias cp="cp -i";

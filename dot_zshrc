@@ -143,13 +143,30 @@ unset key
 # Created by newuser for 5.9
 #
 #zoxide
-eval "$(zoxide init zsh)"
+(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 # fzf
-source <(fzf --zsh)
-export FZF_DEFAULT_OPTS=" --style full --preview  'fzf-preview.sh {}' --color=light "
-export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git --strip-cwd-prefix'
+if (( $+commands[fzf] )); then
+    if fzf_bindings=$(fzf --zsh 2>/dev/null); then
+        eval "$fzf_bindings"
+    elif [[ -r /usr/share/doc/fzf/examples/key-bindings.zsh ]]; then
+        source /usr/share/doc/fzf/examples/key-bindings.zsh
+    fi
+    unset fzf_bindings
+    export FZF_DEFAULT_OPTS="--preview 'fzf-preview.sh {}' --color=light"
+    if fzf --style full --version >/dev/null 2>&1; then
+        FZF_DEFAULT_OPTS="--style full $FZF_DEFAULT_OPTS"
+    fi
+fi
+# Debian names the fd executable fdfind. fzf runs these commands in a subshell.
+fd_cmd=fd
+if (( ! $+commands[fd] && $+commands[fdfind] )); then
+    fd_cmd=fdfind
+    alias fd=fdfind
+fi
+export FZF_DEFAULT_COMMAND="$fd_cmd --type f --hidden --follow --exclude .git --strip-cwd-prefix"
 export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
-export FZF_ALT_C_COMMAND='fd --type d --hidden --follow  --exclude .git'
+export FZF_ALT_C_COMMAND="$fd_cmd --type d --hidden --follow --exclude .git"
+unset fd_cmd
 
 fmpc() {
   local song_position
@@ -227,14 +244,18 @@ function scroll-top() {
 zle -N clear-screen scroll-top
 
 # usr set 
-export PATH="/home/fff/go/bin:/home/fff/.local/bin:$PATH"
+export PATH="$HOME/go/bin:$HOME/.local/bin:$PATH"
 export EDITOR="nvim"
 # flatpak aliases
 alias obs="flatpak run com.obsproject.Studio"
 alias term="termusic"
-alias vim="vimx"
-alias ls="eza --icons"
-alias cat="bat"
+(( $+commands[vimx] )) && alias vim="vimx"
+(( $+commands[eza] )) && alias ls="eza --icons"
+if (( $+commands[bat] )); then
+    alias cat=bat
+elif (( $+commands[batcat] )); then
+    alias bat=batcat cat=batcat
+fi
 alias mv="mv -iv"
 alias cp="cp -i"
 alias rm='rm -I'
@@ -249,7 +270,7 @@ alias less="less -i -F"
 [[ ! -f ~/.opencode-api ]] || source ~/.opencode-api
 
 # bun completions
-[ -s "/home/fff/.bun/_bun" ] && source "/home/fff/.bun/_bun"
+[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
 # bun
 export BUN_INSTALL="$HOME/.bun"

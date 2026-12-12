@@ -1,0 +1,38 @@
+-- Run after lazy.nvim has installed the checkout's plugins. Mason normally
+-- skips ensure_installed in a headless session, so request it explicitly.
+local data = vim.fn.stdpath("data")
+local parsers = {
+  "python", "cpp", "rust", "lua", "vim", "c", "zig", "javascript",
+  "go", "markdown", "markdown_inline",
+}
+local servers = {
+  "clangd", "lua-language-server", "rust-analyzer", "pyright-langserver",
+  "ruff", "texlab", "marksman", "gopls",
+}
+local function pending()
+  local missing = {}
+  for _, name in ipairs(parsers) do
+    if vim.fn.filereadable(data .. "/site/parser/" .. name .. ".so") == 0 then
+      table.insert(missing, name .. ".so")
+    end
+  end
+  for _, name in ipairs(servers) do
+    if vim.fn.executable(data .. "/mason/bin/" .. name) == 0 then
+      table.insert(missing, name)
+    end
+  end
+  return missing
+end
+
+if #pending() > 0 then
+  require("mason-registry").refresh(function()
+    require("mason-lspconfig.features.ensure_installed")()
+  end)
+  vim.wait(360000, function() return #pending() == 0 end, 1000)
+end
+assert(#pending() == 0, "Missing downloads: " .. table.concat(pending(), ", "))
+for _, name in ipairs(parsers) do
+  assert(vim.treesitter.language.add(name), "Cannot load parser " .. name)
+end
+assert(vim.v.errmsg == "", vim.v.errmsg)
+vim.fn.writefile({ "ok" }, vim.env.NVIM_TEST_RESULT)

@@ -8,7 +8,7 @@
 # title=foot
 # locked-title=no
 font=0xProto Nerd Font:size=13,Maple Mono NF CN:size=13,OpenMoji Color:size=13
-include=/home/fff/.config/foot/catppuccin.ini
+include=~/.config/foot/catppuccin.ini
 # font=Maple Mono NF CN:size=13,OpenMoji Color:size=13
 # font-bold=<bold variant of regular font>
 # font-italic=<italic variant of regular font>
@@ -101,7 +101,7 @@ include=/home/fff/.config/foot/catppuccin.ini
 [touch]
 # long-press-delay=400
 
-[colors-dark]
+{{ if eq .chezmoi.osRelease.id "debian" }}[colors]{{ else }}[colors-dark]{{ end }}
 
 
 # alpha=1.0
@@ -171,7 +171,7 @@ include=/home/fff/.config/foot/catppuccin.ini
 # search-box-match=<regular0> <regular3>     # black-on-yellow
 # urls=<regular3>
 
-[colors2]
+# [colors2]
 # Alternative color theme, see man page foot.ini(5)
 # Same builtin defaults as [color], except for:
 # dim-blend-towards=white
@@ -192,7 +192,7 @@ preferred=none
 # button-close-color=<regular1>
 
 [key-bindings]
-pipe-scrollback=[sh -c 'f=$(mktemp); bat > $f; foot -e nvim $f; rm $f'] Control+Shift+e
+pipe-scrollback=[sh -c 'f=$(mktemp); cat > "$f"; foot -e nvim "$f"; rm "$f"'] Control+Shift+e
 # scrollback-up-page=Shift+Page_Up Shift+KP_Page_Up
 # scrollback-up-half-page=none
 # scrollback-up-line=none

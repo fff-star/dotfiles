@@ -1,0 +1,84 @@
+name: Post-install
+on:
+  workflow_dispatch:
+  push:
+    paths: ['post-install.sh', 'tests/**', '.github/workflows/post-install.yml', 'dot_*', 'dot_config/**', 'dot_local/**', '.chezmoiignore']
+  pull_request:
+    paths: ['post-install.sh', 'tests/**', '.github/workflows/post-install.yml', 'dot_*', 'dot_config/**', 'dot_local/**', '.chezmoiignore']
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:13', 'fedora:44']
+        # A manual run also exercises the combined package transaction.
+        suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["all"]' || '["default","languages","documents","media"]') }}
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - name: Prepare disposable desktop user
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            apt-get install -y --no-install-recommends sudo git ca-certificates
+          else
+            dnf install -y sudo git-core shadow-utils diffutils findutils
+          fi
+          mkdir /tmp/empty-skel
+          useradd -m -k /tmp/empty-skel -s /bin/bash desktop
+          echo 'Defaults:desktop env_keep += "DEBIAN_FRONTEND"' > /etc/sudoers.d/desktop
+          echo 'desktop ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/dnf' >> /etc/sudoers.d/desktop
+          chmod 0440 /etc/sudoers.d/desktop
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check shell code and run offline regression suite
+        if: matrix.suite == 'default' || matrix.suite == 'all'
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get install -y --no-install-recommends shellcheck zip unzip jq tar gzip
+          else
+            dnf install -y ShellCheck zip unzip jq tar gzip
+          fi
+          bash -n dot_bashrc
+          shellcheck -S error post-install.sh tests/*.sh
+          sudo -Hu desktop bash tests/post-install.sh
+      - name: Download and install via the interactive menu
+        id: packages
+        run: |
+          sudo -Hu desktop env SHELL=/bin/bash DEBIAN_FRONTEND=noninteractive bash tests/install-suite.sh "$SUITE" |& tee /tmp/install.log
+          rm /etc/sudoers.d/desktop
+      - name: Check the tools, fonts and local configs
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: sudo -Hu desktop bash tests/check-installed.sh "$SUITE" |& tee -a /tmp/install.log
+      - name: Compile C and C++ with GCC and Clang
+        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
+        run: sudo -Hu desktop bash tests/check-compilers.sh |& tee -a /tmp/install.log
+      - name: Deploy Rime Ice with real Fcitx5
+        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
+        run: sudo -Hu desktop bash tests/check-rime.sh /home/desktop |& tee -a /tmp/install.log
+      - name: Apply the checkout and check first-launch plugin downloads
+        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
+        run: |
+          sudo -Hu desktop curl --retry 3 -fsSL https://get.chezmoi.io/lb -o /home/desktop/install-chezmoi
+          sudo -Hu desktop sh /home/desktop/install-chezmoi
+          sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
+          sudo -Hu desktop env TERM=xterm-256color GIT_TERMINAL_PROMPT=0 bash tests/check-dotfiles.sh |& tee -a /tmp/install.log
+      - name: Summarize checks and skipped downloads
+        if: always()
+        run: |
+          if [[ -f /tmp/install.log ]]; then
+            echo "### ${{ matrix.image }} · $SUITE" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^(PASS|SKIP|FAIL|Warning:)' /tmp/install.log >> "$GITHUB_STEP_SUMMARY" || true
+          fi

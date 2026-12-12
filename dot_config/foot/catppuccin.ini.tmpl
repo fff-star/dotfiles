@@ -1,4 +1,4 @@
-[colors-dark]
+{{ if eq .chezmoi.osRelease.id "debian" }}[colors]{{ else }}[colors-dark]{{ end }}
 # Alternative color theme, see man page foot.ini(5)
 # Same builtin defaults as [color], except for:
 # dim-blend-towards=white
