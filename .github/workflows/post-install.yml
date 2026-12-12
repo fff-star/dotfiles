@@ -40,7 +40,7 @@ jobs:
           echo 'Defaults:desktop env_keep += "DEBIAN_FRONTEND"' > /etc/sudoers.d/desktop
           echo 'desktop ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/dnf' >> /etc/sudoers.d/desktop
           chmod 0440 /etc/sudoers.d/desktop
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check shell code and run offline regression suite
@@ -72,7 +72,9 @@ jobs:
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: |
           sudo -Hu desktop curl --retry 3 -fsSL https://get.chezmoi.io/lb -o /home/desktop/install-chezmoi
-          sudo -Hu desktop sh /home/desktop/install-chezmoi
+          # The /lb installer writes to .local/bin relative to its working directory.
+          sudo -Hu desktop sh -c 'cd "$HOME" && exec sh ./install-chezmoi'
+          sudo -Hu desktop /home/desktop/.local/bin/chezmoi --version
           sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
           sudo -Hu desktop env TERM=xterm-256color GIT_TERMINAL_PROMPT=0 bash tests/check-dotfiles.sh |& tee -a /tmp/install.log
       - name: Summarize checks and skipped downloads

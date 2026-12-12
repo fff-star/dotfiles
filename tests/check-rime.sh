@@ -17,8 +17,9 @@ cp "$1/.config/fcitx5/profile" "$root/.config/fcitx5/"
 cp -R "$1/.local/share/fcitx5/rime" "$root/.local/share/fcitx5/"
 build="$root/.local/share/fcitx5/rime/build"
 [[ ! -e $build ]] || { echo "Use a clean fixture without precompiled dictionaries."; exit 1; }
+# Fcitx 5.1.12 in Debian 13 lists -k in help but only parses --keep.
 env -i HOME="$root" PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$root" \
-    fcitx5 -k --disable=all --enable=keyboard,rime >"$root/log" 2>&1 &
+    fcitx5 --keep --disable=all --enable=keyboard,rime >"$root/log" 2>&1 &
 pid=$!
 # Debian can use precompiled distro tables directly from the shared directory.
 has_table() { [[ -s $build/$1 || -s /usr/share/rime-data/build/$1 ]]; }
@@ -34,9 +35,12 @@ for ((i=0; i<240; i++)); do
         echo 'PASS  Fcitx5 loaded Rime, deployed Ice and found all four schemas'
         exit 0
     fi
-    kill -0 "$pid" 2>/dev/null || break
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo 'FAIL  Fcitx5 exited before Rime deployment finished' >&2
+        break
+    fi
     sleep 1
 done
 cat "$root/log" >&2
-ls -lh "$build" >&2 || true
+if [[ -d $build ]]; then ls -lh "$build" >&2; fi
 exit 1
