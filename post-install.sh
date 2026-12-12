@@ -245,8 +245,16 @@ put() {
 # GitHub publishes a SHA-256 digest alongside each stable release asset.
 release_asset() {
     local project=$1 asset=$2 dest=$3 meta="$work/$2.json" digest tag
-    curl -fsSL --retry 3 --proto '=https' -o "$meta" "https://api.github.com/repos/$project/releases/latest" ||
-        die "Cannot query $project releases."
+    # Pass the optional header through stdin, only to the API, without redirects.
+    local auth='' status
+    if [[ -n ${release_token:-} ]]; then auth="Authorization: Bearer $release_token"; fi
+    if ! status=$(curl -q -fsS --retry 3 --proto '=https' -H @- -w '%{http_code}' \
+        -o "$meta" "https://api.github.com/repos/$project/releases/latest" <<< "$auth"); then
+        case $status in
+            403|429) die "GitHub API denied $project (HTTP $status). Check access or rate limits and retry later." ;;
+            *) die "Cannot query $project releases (HTTP ${status:-unknown})." ;;
+        esac
+    fi
     tag=$(jq -er '.tag_name' "$meta") || die "Missing release tag for $project."
     [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Unexpected release tag: $tag"
     digest=$(jq -er --arg name "$asset" '.assets[] | select(.name == $name) | .digest' "$meta") ||
@@ -403,6 +411,8 @@ install_font() {
 
 main() {
     local dry=no
+    local release_token=${POST_INSTALL_GITHUB_TOKEN:-}
+    unset POST_INSTALL_GITHUB_TOKEN
     case ${1:-} in
         --help|-h) echo "Usage: ./post-install.sh [--dry-run]"; return ;;
         --dry-run) dry=yes ;;

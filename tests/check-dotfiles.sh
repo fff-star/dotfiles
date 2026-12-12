@@ -25,8 +25,12 @@ echo 'PASS  Zimfw and configured shell modules'
 nvim --clean --headless '+if !has("nvim-0.12") | cquit | endif' +qa
 # Check the actual plugin directories even if Neovim exits 0 after a clone error.
 jq -r 'keys[]' .config/nvim/lazy-lock.json > "$tmp/plugins"
-timeout 720 nvim --headless '+Lazy! install' '+lua dofile(vim.env.NVIM_TEST_SCRIPT)' '+qa' </dev/null
-[[ -s $NVIM_TEST_RESULT ]] || { echo "Neovim failed to load all dependencies"; exit 1; }
+if ! timeout 720 nvim --headless '+Lazy! install' '+lua dofile(vim.env.NVIM_TEST_SCRIPT)' '+qa' </dev/null ||
+    [[ ! -s $NVIM_TEST_RESULT ]]; then
+    echo "FAIL  Neovim failed to load all dependencies"
+    if [[ -f .local/state/nvim/mason.log ]]; then tail -40 .local/state/nvim/mason.log; fi
+    exit 1
+fi
 [[ -s $tmp/plugins ]]
 while read -r plugin; do
     git -C ".local/share/nvim/lazy/$plugin" rev-parse --verify HEAD >/dev/null

@@ -75,6 +75,9 @@ the latest stable binaries from the official GitHub releases, verifies their
 SHA-256 digests and checks both versions before updating the links in
 `~/.local/bin`. It keeps older releases in `~/.local/opt/post-install`
 and backs up replaced commands under `~/.local/state/post-install`.
+Local installs query GitHub anonymously by default. If rate-limited, you
+can supply `POST_INSTALL_GITHUB_TOKEN` in the environment. CI uses its
+read-only token for these two API requests only.
 Open a new shell or run `export PATH="$HOME/.local/bin:$PATH"`.
 Rust is optional. Zimfw and lazy.nvim bootstrap on first launch after
 applying the dotfiles.
@@ -139,7 +142,9 @@ packages appear as skips in the job summary. The default and combined runs
 also apply the checkout to a disposable home, validate foot and niri (when
 available), bootstrap Zimfw and check its modules. They build and load a
 test parser and check the lazy.nvim repositories, Tree-sitter parsers and
-Mason server binaries. Incompatible editor versions fail the job.
+Mason server binaries. Mason uses `go install` for `gopls`, so Neovim requests
+it only when Go is present. The combined run includes Go and checks `gopls`.
+Incompatible editor versions fail the job.
 CI leaves the login shell alone. It does not test graphical login, audio
 playback, browser rendering or candidate window placement.
 

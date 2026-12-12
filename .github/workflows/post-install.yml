@@ -56,8 +56,10 @@ jobs:
           sudo -Hu desktop bash tests/post-install.sh
       - name: Download and install via the interactive menu
         id: packages
+        env:
+          POST_INSTALL_GITHUB_TOKEN: ${{ matrix.image == 'debian:13' && (matrix.suite == 'default' || matrix.suite == 'all') && github.token || '' }}
         run: |
-          sudo -Hu desktop env SHELL=/bin/bash DEBIAN_FRONTEND=noninteractive bash tests/install-suite.sh "$SUITE" |& tee /tmp/install.log
+          sudo -Hu desktop --preserve-env=POST_INSTALL_GITHUB_TOKEN env SHELL=/bin/bash DEBIAN_FRONTEND=noninteractive bash tests/install-suite.sh "$SUITE" |& tee /tmp/install.log
           rm /etc/sudoers.d/desktop
       - name: Check the tools, fonts and local configs
         if: "!cancelled() && steps.packages.outcome == 'success'"
@@ -82,5 +84,11 @@ jobs:
         run: |
           if [[ -f /tmp/install.log ]]; then
             echo "### ${{ matrix.image }} · $SUITE" >> "$GITHUB_STEP_SUMMARY"
-            grep -E '^(PASS|SKIP|FAIL|Warning:)' /tmp/install.log >> "$GITHUB_STEP_SUMMARY" || true
+            grep -E '^(PASS|SKIP|FAIL|Warning:|Error:)' /tmp/install.log >> "$GITHUB_STEP_SUMMARY" || true
+            # Surface installer errors in the run annotations, even without log access.
+            if [[ "${{ job.status }}" == failure ]]; then
+              grep -E '^(FAIL |Error: |E: )' /tmp/install.log | tail -3 | while IFS= read -r line; do
+                printf '::error::%s\n' "${line//%/%25}"
+              done || true
+            fi
           fi

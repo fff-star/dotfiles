@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 }
 source ./post-install.sh
 source /etc/os-release
+token=${POST_INSTALL_GITHUB_TOKEN:-}
+unset POST_INSTALL_GITHUB_TOKEN
 
 # Set the expected groups independently of the actual menu responses.
 case ${1:-} in
@@ -26,7 +28,8 @@ plan
     if selected 5; then echo y; fi
     if selected 6; then printf 'y\ny\n'; fi
     echo y
-} | ./post-install.sh
+} | POST_INSTALL_GITHUB_TOKEN="$token" ./post-install.sh
+unset token
 
 installed() {
     if [[ $ID == debian ]]; then

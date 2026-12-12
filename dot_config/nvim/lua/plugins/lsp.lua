@@ -1,8 +1,14 @@
+local servers = { "clangd", "lua_ls", "rust_analyzer", "pyright", "ruff", "texlab", "marksman" }
+-- Mason builds gopls with "go install". Go is an optional menu group.
+if vim.fn.executable("go") == 1 then
+	table.insert(servers, "gopls")
+end
+
 return {
 	{
 		"mason-org/mason-lspconfig.nvim",
 		opts = {
-			ensure_installed = { "clangd", "lua_ls", "rust_analyzer", "pyright", "ruff", "texlab", "marksman", "gopls" },
+			ensure_installed = servers,
 		},
 		dependencies = {
 			{ "mason-org/mason.nvim", opts = {} },

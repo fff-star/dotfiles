@@ -7,8 +7,16 @@ local parsers = {
 }
 local servers = {
   "clangd", "lua-language-server", "rust-analyzer", "pyright-langserver",
-  "ruff", "texlab", "marksman", "gopls",
+  "ruff", "texlab", "marksman",
 }
+local has_go = vim.fn.executable("go") == 1
+local requested = require("mason-lspconfig.settings").current.ensure_installed
+assert(vim.tbl_contains(requested, "gopls") == has_go, "gopls must follow Go availability")
+if has_go then
+  table.insert(servers, "gopls")
+else
+  print("SKIP  gopls requires Go (group 3)")
+end
 local function pending()
   local missing = {}
   for _, name in ipairs(parsers) do
@@ -28,9 +36,22 @@ if #pending() > 0 then
   require("mason-registry").refresh(function()
     require("mason-lspconfig.features.ensure_installed")()
   end)
-  vim.wait(360000, function() return #pending() == 0 end, 1000)
+  local last
+  vim.wait(360000, function()
+    local missing = pending()
+    local names = table.concat(missing, ", ")
+    if names ~= last and #missing > 0 then
+      print("Waiting for downloads: " .. names)
+      last = names
+    end
+    return #missing == 0
+  end, 1000)
 end
-assert(#pending() == 0, "Missing downloads: " .. table.concat(pending(), ", "))
+local missing = pending()
+if #missing > 0 then
+  io.stderr:write("\nFAIL  Missing downloads: " .. table.concat(missing, ", ") .. "\n")
+  vim.cmd("cquit 1")
+end
 for _, name in ipairs(parsers) do
   assert(vim.treesitter.language.add(name), "Cannot load parser " .. name)
 end

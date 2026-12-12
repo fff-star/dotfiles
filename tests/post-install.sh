@@ -261,21 +261,34 @@ tar -C "$assets" -czf "$assets/nvim-linux-$nvim_arch.tar.gz" "nvim-linux-$nvim_a
 cli="tree-sitter-linux-$ts_arch.gz"
 make_cli() { printf '#!/bin/sh\necho tree-sitter %s\n' "$1" | gzip > "$assets/$cli"; }
 curl() {
-    local output url asset hash
+    local output url asset hash header='' args=" $* "
+    [[ $args != *'test-token'* ]] || die 'Token in curl command line'
     while (( $# )); do
         if [[ $1 == -o ]]; then output=$2; shift 2; else url=$1; shift; fi
     done
     case "$url" in
         https://api.github.com/repos/neovim/neovim/releases/latest) asset="nvim-linux-$nvim_arch.tar.gz" ;;
         https://api.github.com/repos/tree-sitter/tree-sitter/releases/latest) asset=$cli ;;
-        https://github.com/*/releases/download/v1.2.3/*) cp "$assets/${url##*/}" "$output"; return ;;
+        https://github.com/*/releases/download/v1.2.3/*)
+            [[ $args != *' -H '* ]] || die 'Unexpected header on asset download'
+            cp "$assets/${url##*/}" "$output"; return ;;
         *) die "Unexpected URL: $url" ;;
     esac
+    [[ $args == *' -H @- '* && ! $args =~ [[:space:]]-[a-zA-Z]*L && $args != *--location* ]] ||
+        die 'Unsafe API request'
+    IFS= read -r header
+    [[ $header == "$expected_header" ]] || die 'Incorrect GitHub API header'
+    if [[ ${denied:-no} == yes ]]; then printf 403; return 22; fi
     hash=$(sha256sum "$assets/$asset")
     if [[ $asset == "$cli" && $corrupt == yes ]]; then hash=$(printf '%064d' 0); fi
     printf '{"tag_name":"v1.2.3","assets":[{"name":"%s","digest":"sha256:%s"}]}' "$asset" "${hash%% *}" > "$output"
 }
 make_cli 0.26.1
+expected_header=''
+fresh
+if (denied=yes; install_debian_editor) >"$root/err" 2>&1; then die 'Ignored HTTP 403'; fi
+check "$root/err" 'neovim/neovim (HTTP 403)'
+check "$HOME/.local/bin/nvim" previous
 corrupt=yes
 fresh
 if (install_debian_editor) >"$root/err" 2>&1; then die 'Bad checksum accepted'; fi
@@ -288,6 +301,8 @@ if (install_debian_editor) >"$root/err" 2>&1; then die 'Old CLI accepted'; fi
 check "$root/err" 'requires tree-sitter-cli'
 check "$HOME/.local/bin/nvim" previous
 make_cli 0.26.1
+release_token=test-token
+expected_header='Authorization: Bearer test-token'
 fresh
 install_debian_editor
 check "$backup/home/.local/bin/nvim" previous
@@ -296,4 +311,4 @@ check "$backup/home/.local/bin/nvim" previous
 fresh
 install_debian_editor
 [[ -z $backup ]]
-echo 'PASS  Debian editor downloads, checksums, minimum versions, links, backup and rerun'
+echo 'PASS  Debian API authentication, HTTP 403, downloads, checksums, minimum versions, links, backup and rerun'
