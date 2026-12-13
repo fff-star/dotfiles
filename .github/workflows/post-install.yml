@@ -70,7 +70,8 @@ jobs:
       - name: Deploy Rime Ice with real Fcitx5
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-rime.sh /home/desktop |& tee -a /tmp/install.log
-      - name: Apply the checkout and check first-launch plugin downloads
+      - name: Install chezmoi and apply the checkout
+        id: dotfiles
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: |
           sudo -Hu desktop curl --retry 3 -fsSL https://get.chezmoi.io/lb -o /home/desktop/install-chezmoi
@@ -78,7 +79,15 @@ jobs:
           sudo -Hu desktop sh -c 'cd "$HOME" && exec sh ./install-chezmoi'
           sudo -Hu desktop /home/desktop/.local/bin/chezmoi --version
           sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
-          sudo -Hu desktop env TERM=xterm-256color GIT_TERMINAL_PROMPT=0 bash tests/check-dotfiles.sh |& tee -a /tmp/install.log
+      - name: Validate the chezmoi layout, foot and niri
+        if: "!cancelled() && steps.dotfiles.outcome == 'success'"
+        run: sudo -Hu desktop bash tests/check-dotfiles.sh layout |& tee -a /tmp/install.log
+      - name: Download Zimfw and check shell modules
+        if: "!cancelled() && steps.dotfiles.outcome == 'success'"
+        run: sudo -Hu desktop bash tests/check-dotfiles.sh shell |& tee -a /tmp/install.log
+      - name: Download Neovim plugins, parsers and language servers
+        if: "!cancelled() && steps.dotfiles.outcome == 'success'"
+        run: sudo -Hu desktop bash tests/check-dotfiles.sh editor |& tee -a /tmp/install.log
       - name: Summarize checks and skipped downloads
         if: always()
         run: |

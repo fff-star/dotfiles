@@ -17,6 +17,7 @@ if has_go then
 else
   print("SKIP  gopls requires Go (group 3)")
 end
+local installing = {}
 local function pending()
   local missing = {}
   for _, name in ipairs(parsers) do
@@ -25,7 +26,7 @@ local function pending()
     end
   end
   for _, name in ipairs(servers) do
-    if vim.fn.executable(data .. "/mason/bin/" .. name) == 0 then
+    if vim.fn.executable(data .. "/mason/bin/" .. name) == 0 or installing[name] then
       table.insert(missing, name)
     end
   end
@@ -33,7 +34,15 @@ local function pending()
 end
 
 if #pending() > 0 then
-  require("mason-registry").refresh(function()
+  local registry = require("mason-registry")
+  -- The bin link can exist while Mason is still finishing the installation.
+  registry:on("package:install:handle", function(handle)
+    local name = handle.package.name
+    if name == "pyright" then name = "pyright-langserver" end
+    installing[name] = true
+    handle:once("closed", function() installing[name] = nil end)
+  end)
+  registry.refresh(function()
     require("mason-lspconfig.features.ensure_installed")()
   end)
   local last
@@ -53,7 +62,8 @@ if #missing > 0 then
   vim.cmd("cquit 1")
 end
 for _, name in ipairs(parsers) do
-  assert(vim.treesitter.language.add(name), "Cannot load parser " .. name)
+  local ok, err = vim.treesitter.language.add(name)
+  assert(ok, err or ("Cannot load parser " .. name))
 end
 assert(vim.v.errmsg == "", vim.v.errmsg)
 vim.fn.writefile({ "ok" }, vim.env.NVIM_TEST_RESULT)
