@@ -43,7 +43,7 @@ end
 
 return {
 	s(
-		{ trig = "calc", desc = "calculate the expression" },
+		{ trig = "calc", desc = "calculate the expression", hidden = true },
 		fmta("<>", { d(1, eval_math) })
 	),
 	s(

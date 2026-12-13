@@ -55,6 +55,7 @@ return {
 							return true
 						end
 					end,
+					"accept",
 					"snippet_forward",
 					"fallback",
 				},

@@ -9,7 +9,7 @@ fi
 # general set
 HISTSIZE=4000
 HISTFILESIZE=4000
-HISTCONTROL=ignoreboth      # ignore identical or empty lines in history
+HISTCONTROL=ignoreboth      # skip consecutive duplicates and commands starting with a space
 shopt -s histappend         # append instead of overwrite history
 shopt -s globstar           # enable "**" wildcard for more subdir
 shopt -s checkwinsize       # check window size after each command
@@ -69,15 +69,17 @@ __prompt_command() {
     fi
 
     # dir 
-    local dir p parent base slashes
+    # Keep path and branch text in variables until Bash renders PS1.
+    local dir p slashes
     p=${PWD/#$HOME/\~}
     slashes=${p//[^\/]/}
-    parent=${p%/*}
-    base=${p##*/}
     if [[ $p == '~' || ${#slashes} -le 1 ]]; then
-        dir="\[\e[1;38;5;39m\]$p\[\e[0m\]"
+        __prompt_base=$p
+        dir='\[\e[1;38;5;39m\]${__prompt_base}\[\e[0m\]'
     else
-        dir="\[\e[38;5;103m\]$parent/\[\e[0m\]\[\e[1;38;5;39m\]$base\[\e[0m\]"
+        __prompt_parent=${p%/*}
+        __prompt_base=${p##*/}
+        dir='\[\e[38;5;103m\]${__prompt_parent}/\[\e[0m\]\[\e[1;38;5;39m\]${__prompt_base}\[\e[0m\]'
     fi
 
     # vcs 
@@ -85,14 +87,15 @@ __prompt_command() {
     if command -v __git_ps1 >/dev/null 2>&1; then
         GIT_PS1_SHOWDIRTYSTATE=1
         GIT_PS1_SHOWUNTRACKEDFILES=1
-        local gs
-        gs=$(__git_ps1 "%s" 2>/dev/null)
-        if [[ -n $gs ]]; then
-            case "$gs" in
-                *'*'*|*'+'*) git=" \[\e[38;5;178m\]${gs}\[\e[0m\]";;
-                *'?'*)       git=" \[\e[38;5;39m\]${gs}\[\e[0m\]";;
-                *)           git=" \[\e[38;5;76m\]${gs}\[\e[0m\]";;
+        local git_color
+        __prompt_git=$(__git_ps1 "%s" 2>/dev/null)
+        if [[ -n $__prompt_git ]]; then
+            case "$__prompt_git" in
+                *' '*'*'*|*' '*'+'*) git_color=178;;
+                *' '*'%'*)           git_color=39;;
+                *)                   git_color=76;;
             esac
+            git=" \[\e[38;5;${git_color}m\]"'${__prompt_git}\[\e[0m\]'
         fi
     fi
 

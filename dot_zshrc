@@ -9,7 +9,6 @@ esac
 if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
-# set the zsh-vi-mode plugin 
 # Start configuration added by Zim Framework install {{{
 #
 # User configuration sourced by interactive shells
@@ -246,6 +245,7 @@ zle -N clear-screen scroll-top
 # usr set 
 export PATH="$HOME/go/bin:$HOME/.local/bin:$PATH"
 export EDITOR="nvim"
+
 # flatpak aliases
 alias obs="flatpak run com.obsproject.Studio"
 alias term="termusic"
@@ -264,6 +264,7 @@ alias less="less -i -F"
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+
 # source the api key
 [[ ! -f ~/.deepseek-api ]] || source ~/.deepseek-api
 [[ ! -f ~/.context7-api ]] || source ~/.context7-api
@@ -275,5 +276,7 @@ alias less="less -i -F"
 # bun
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
+
 #npm 
 export PATH="$HOME/.npm-global/bin:$PATH"
+

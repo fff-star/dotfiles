@@ -44,9 +44,12 @@ return {
             { "<leader>fh",      function() Snacks.picker.help() end,                                    desc = "Help Pages" },
             { "<leader>fi",      function() Snacks.picker.icons() end,                                   desc = "Icons" },
             { "<leader>fj",      function() Snacks.picker.jumps() end,                                   desc = "Jumps" },
+            { "<leader>fk",      function() Snacks.picker.keymaps() end,                                 desc = "Keymaps" },
             { "<leader>fq",      function() Snacks.picker.qflist() end,                                  desc = "Quickfix List" },
             { "<leader>fd",      function() Snacks.picker.diagnostics_buffer() end,                      desc = "Buffer Diagnostics" },
             { "<leader>fD",      function() Snacks.picker.diagnostics() end,                             desc = "Diagnostics" },
+            { "<leader>fs",      function() Snacks.picker.lsp_symbols() end,                             desc = "LSP Symbols" },
+            { "<leader>fS",      function() Snacks.picker.lsp_workspace_symbols() end,                   desc = "LSP Workspace Symbols" },
             { "<leader>fu",      function() Snacks.picker.undo() end,                                    desc = "Undo History" },
             -- LSP
             { "gd",              function() Snacks.picker.lsp_definitions() end,                         desc = "Goto Definition" },
@@ -56,9 +59,8 @@ return {
             { "gy",              function() Snacks.picker.lsp_type_definitions() end,                    desc = "Goto T[y]pe Definition" },
             { "gai",             function() Snacks.picker.lsp_incoming_calls() end,                      desc = "C[a]lls Incoming" },
             { "gao",             function() Snacks.picker.lsp_outgoing_calls() end,                      desc = "C[a]lls Outgoing" },
-            { "<leader>ss",      function() Snacks.picker.lsp_symbols() end,                             desc = "LSP Symbols" },
-            { "<leader>sS",      function() Snacks.picker.lsp_workspace_symbols() end,                   desc = "LSP Workspace Symbols" },
             -- Other
+            { "<leader>b",       function() Snacks.bufdelete() end,                                      desc = "Close Buffer" },
             { "<leader>z",       function() Snacks.zen() end,                                            desc = "Toggle Zen Mode" },
 
             { "g-",              function() Snacks.words.jump(-1, true) end,                             desc = "Words jump" },
