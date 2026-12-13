@@ -1,3 +1,4 @@
+{{ $noble := and (eq .chezmoi.osRelease.id "ubuntu") (eq .chezmoi.osRelease.versionID "24.04") -}}
 # -*- conf -*-
 
 # shell=$SHELL (if set, otherwise user's default shell from /etc/passwd)
@@ -46,9 +47,11 @@ include=~/.config/foot/catppuccin.ini
 [environment]
 # name=value
 
+{{ if not $noble -}}
 [security]
 # osc52=enabled  # disabled|copy-enabled|paste-enabled|enabled
 
+{{ end -}}
 [bell]
 # system=yes
 # urgent=no
@@ -57,6 +60,7 @@ include=~/.config/foot/catppuccin.ini
 # command=
 # command-focused=no
 
+{{ if not $noble -}}
 [desktop-notifications]
 # command=notify-send --wait --app-name ${app-id} --icon ${app-id} --category ${category} --urgency ${urgency} --expire-time ${expire-time} --hint STRING:image-path:${icon} --hint BOOLEAN:suppress-sound:${muted} --hint STRING:sound-name:${sound-name} --replace-id ${replace-id} ${action-argument} --print-id -- ${title} ${body}
 # command-action-argument=--action ${action-name}=${action-label}
@@ -64,6 +68,7 @@ include=~/.config/foot/catppuccin.ini
 # inhibit-when-focused=yes
 
 
+{{ end -}}
 [scrollback]
 # multiplier=3.0
 # indicator-position=relative
@@ -101,7 +106,7 @@ include=~/.config/foot/catppuccin.ini
 [touch]
 # long-press-delay=400
 
-{{ if eq .chezmoi.osRelease.id "debian" }}[colors]{{ else }}[colors-dark]{{ end }}
+{{ if eq .chezmoi.osRelease.id "debian" "ubuntu" }}[colors]{{ else }}[colors-dark]{{ end }}
 
 
 # alpha=1.0

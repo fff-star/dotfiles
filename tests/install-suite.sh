@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 }
 source ./post-install.sh
 source /etc/os-release
+select_platform
 token=${POST_INSTALL_GITHUB_TOKEN:-}
 unset POST_INSTALL_GITHUB_TOKEN
 
@@ -32,7 +33,7 @@ plan
 unset token
 
 installed() {
-    if [[ $ID == debian ]]; then
+    if [[ $manager == apt-get ]]; then
         [[ $(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null) == installed ]]
     else
         rpm -q --whatprovides "$1" >/dev/null
@@ -45,7 +46,7 @@ done
 for pkg in "${optional[@]}"; do
     if installed "$pkg"; then
         echo "PASS  optional package $pkg installed"
-    elif [[ $ID == debian ]]; then
+    elif [[ $manager == apt-get ]]; then
         if apt-cache show "$pkg" 2>/dev/null | grep -Fx "Package: $pkg" >/dev/null; then
             echo "FAIL  available package $pkg was skipped"; missing=1
         else

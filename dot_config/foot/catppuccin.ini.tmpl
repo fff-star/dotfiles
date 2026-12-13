@@ -1,10 +1,10 @@
-{{ if eq .chezmoi.osRelease.id "debian" -}}
+{{ if or (eq .chezmoi.osRelease.id "debian") (and (eq .chezmoi.osRelease.id "ubuntu") (eq .chezmoi.osRelease.versionID "24.04")) -}}
 [cursor]
 color=11111b f5e0dc
 
 [colors]
 {{ else -}}
-[colors-dark]
+{{ if eq .chezmoi.osRelease.id "ubuntu" }}[colors]{{ else }}[colors-dark]{{ end }}
 cursor=11111b f5e0dc
 {{ end -}}
 foreground=cdd6f4

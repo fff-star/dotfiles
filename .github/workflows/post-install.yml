@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:13', 'fedora:44']
+        image: ['debian:13', 'fedora:44', 'ubuntu:24.04', 'ubuntu:26.04']
         # A manual run also exercises the combined package transaction.
         suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["all"]' || '["default","languages","documents","media"]') }}
     container: ${{ matrix.image }}
@@ -57,7 +57,7 @@ jobs:
       - name: Download and install via the interactive menu
         id: packages
         env:
-          POST_INSTALL_GITHUB_TOKEN: ${{ matrix.image == 'debian:13' && (matrix.suite == 'default' || matrix.suite == 'all') && github.token || '' }}
+          POST_INSTALL_GITHUB_TOKEN: ${{ (matrix.image == 'debian:13' || startsWith(matrix.image, 'ubuntu:')) && (matrix.suite == 'default' || matrix.suite == 'all') && github.token || '' }}
         run: |
           sudo -Hu desktop --preserve-env=POST_INSTALL_GITHUB_TOKEN env SHELL=/bin/bash DEBIAN_FRONTEND=noninteractive bash tests/install-suite.sh "$SUITE" |& tee /tmp/install.log
           rm /etc/sudoers.d/desktop

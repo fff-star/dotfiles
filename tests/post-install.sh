@@ -21,7 +21,7 @@ check() { grep -Fq -- "$2" "$1" || die "Missing '$2' in $1"; }
 fresh() { work=$(mktemp -d); backup=''; }
 sudo() { echo "$*" >> "$TMPDIR/packages"; }
 im-config() {
-    [[ $1 == -n && $2 == fcitx5 && $HOME == "$work/debian" ]] || die 'Wrong im-config call'
+    [[ $1 == -n && $2 == fcitx5 && $HOME == "$work/im-config" ]] || die 'Wrong im-config call'
     echo 'run_im fcitx5' > "$HOME/.xinputrc"
 }
 export -f sudo
@@ -59,7 +59,18 @@ if (( EUID != 0 )); then
 fi
 
 PRETTY_NAME=Test
-for ID in debian fedora; do
+platforms=(debian:13 fedora:44 ubuntu:24.04 ubuntu:26.04)
+use_platform() {
+    ID=${1%:*}
+    VERSION_ID=${1#*:}
+    select_platform
+    if [[ $ID == fedora ]]; then [[ $manager == dnf ]]; else [[ $manager == apt-get ]]; fi
+}
+for unsupported in ubuntu:22.04 ubuntu:25.10 ubuntu: ubuntu:26.10 linuxmint:22; do
+    if (use_platform "$unsupported") 2>/dev/null; then die "Accepted $unsupported"; fi
+done
+for platform in "${platforms[@]}"; do
+    use_platform "$platform"
     menu >/dev/null <<<'all
 
 y
@@ -69,7 +80,7 @@ y'
     plan
     [[ $groups == '1 2 3 4 5 6 7 8 9' && $apply_dotfiles == no && $login == yes && $ice == yes && $nerd == yes ]]
     [[ " ${packages[*]} " == *' fcitx5-rime '* ]]
-    if [[ $ID == debian ]]; then
+    if [[ $manager == apt-get ]]; then
         [[ " ${packages[*]} " == *' librime-plugin-lua '* && " ${packages[*]} " != *' brise '* ]]
     else
         [[ " ${packages[*]} " == *' librime-lua '* && " ${packages[*]} " == *' brise '* ]]
@@ -79,7 +90,7 @@ y
 n'
     plan
     [[ $apply_dotfiles == yes && ${packages[*]} == *zsh* ]]
-    if [[ $ID == debian ]]; then
+    if [[ $manager == apt-get ]]; then
         [[ " ${packages[*]} " != *' neovim '* && -n $nvim_arch && -n $ts_arch ]]
     else
         [[ " ${packages[*]} " == *' neovim '* && ${packages[*]} == *tree-sitter-cli* ]]
@@ -87,7 +98,7 @@ n'
     for pkg in gcc clang cmake ninja-build gdb; do
         [[ " ${packages[*]} " == *" $pkg "* ]] || die "Missing $pkg in group 1 on $ID"
     done
-    if [[ $ID == debian ]]; then
+    if [[ $manager == apt-get ]]; then
         [[ ${packages[*]} == *build-essential* && ${packages[*]} == *clangd* ]]
     else
         [[ ${packages[*]} == *gcc-c++* && ${packages[*]} == *clang-tools-extra* ]]
@@ -110,7 +121,7 @@ n'
     plan
     [[ ${packages[*]} != *clang* && ${packages[*]} != *cmake* && ${packages[*]} != *gcc* ]]
 done
-echo 'PASS  Debian and Fedora package selection'
+echo 'PASS  Debian, Fedora and Ubuntu 24.04/26.04 package selection and release checks'
 if (( EUID != 0 )); then
     chezmoi() { echo "$*" >> "$TMPDIR/chezmoi.log"; }
     export -f chezmoi
@@ -131,7 +142,7 @@ echo personal > "$rime/custom_phrase.txt"
 echo profile > "$config/fcitx5/profile"
 echo 'run_im ibus' > "$HOME/.xinputrc"
 fresh
-ID=debian manager=apt-get
+use_platform debian:13
 apt-get() { die "Unprivileged apt-get"; }
 menu >/dev/null <<<'6
 n
@@ -153,7 +164,7 @@ check "$rime/default.custom.yaml" double_pinyin_mspy
 if grep -q rime_ice "$rime/default.custom.yaml"; then die "Unexpected Ice schema"; fi
 echo 'PASS  simulated Debian X11, IBus switch, stock schemas and backup'
 
-ID=fedora manager=dnf
+use_platform fedora:44
 dnf() { die "Unexpected repoquery"; }
 session=wayland ice=yes
 plan
@@ -188,11 +199,32 @@ for pass in 1 2; do
 done
 echo 'PASS  Fedora Wayland, local Git clone, F4 order, user data and rerun'
 
-# Check the independent groups and optional packages on both distributions.
+# Ubuntu must select Fcitx5 through im-config and use the APT frontends.
+for platform in ubuntu:24.04 ubuntu:26.04; do
+    use_platform "$platform"
+    fresh
+    echo 'run_im ibus' > "$HOME/.xinputrc"
+    rm -f "$config/autostart/org.fcitx.Fcitx5.desktop"
+    : > "$root/packages"
+    groups=6 ice=yes session=wayland
+    plan
+    install_packages
+    check "$root/packages" 'apt-get install -y --no-remove'
+    check "$root/packages" 'im-config fcitx5-config-qt'
+    check "$root/packages" 'librime-plugin-lua'
+    configure_input
+    check "$backup/home/.xinputrc" 'run_im ibus'
+    check "$HOME/.xinputrc" 'run_im fcitx5'
+    check "$config/environment.d/fcitx5.conf" GTK_IM_MODULE=wayland
+    [[ ! -e $config/autostart/org.fcitx.Fcitx5.desktop ]]
+    echo "PASS  $platform Wayland, im-config and Rime Ice"
+done
+
+# Check the independent groups and optional packages on all targets.
 apt-cache() { printf 'Package: eza\nPackage: niri\n'; }
 dnf() { printf 'niri\nmpd\n'; }
-for ID in debian fedora; do
-    if [[ $ID == debian ]]; then manager=apt-get; else manager=dnf; fi
+for platform in "${platforms[@]}"; do
+    use_platform "$platform"
     for groups in 4 5 7 8 9; do
         nerd=yes
         plan
@@ -245,9 +277,10 @@ install_font
 [[ -z $backup ]]
 echo 'PASS  failed font download, corrupt ZIP, invalid face, backup and rerun'
 
-# Run the Debian release installer against synthetic, local GitHub assets.
+# Run the APT-based release installer against synthetic, local GitHub assets.
 # Both compressed payloads are real, and verification uses real SHA-256.
-ID=debian groups=1 login=no
+use_platform debian:13
+groups=1 login=no
 plan
 assets="$root/assets"
 mkdir -p "$assets/nvim-linux-$nvim_arch/bin" "$HOME/.local/bin"
@@ -286,29 +319,29 @@ curl() {
 make_cli 0.26.1
 expected_header=''
 fresh
-if (denied=yes; install_debian_editor) >"$root/err" 2>&1; then die 'Ignored HTTP 403'; fi
+if (denied=yes; install_apt_editor) >"$root/err" 2>&1; then die 'Ignored HTTP 403'; fi
 check "$root/err" 'neovim/neovim (HTTP 403)'
 check "$HOME/.local/bin/nvim" previous
 corrupt=yes
 fresh
-if (install_debian_editor) >"$root/err" 2>&1; then die 'Bad checksum accepted'; fi
+if (install_apt_editor) >"$root/err" 2>&1; then die 'Bad checksum accepted'; fi
 check "$root/err" 'Checksum mismatch'
 check "$HOME/.local/bin/nvim" previous
 corrupt=no
 make_cli 0.25.0
 fresh
-if (install_debian_editor) >"$root/err" 2>&1; then die 'Old CLI accepted'; fi
+if (install_apt_editor) >"$root/err" 2>&1; then die 'Old CLI accepted'; fi
 check "$root/err" 'requires tree-sitter-cli'
 check "$HOME/.local/bin/nvim" previous
 make_cli 0.26.1
 release_token=test-token
 expected_header='Authorization: Bearer test-token'
 fresh
-install_debian_editor
+install_apt_editor
 check "$backup/home/.local/bin/nvim" previous
 [[ -x $HOME/.local/bin/nvim && -x $HOME/.local/bin/tree-sitter ]]
 [[ $("$HOME/.local/bin/tree-sitter" --version) == 'tree-sitter 0.26.1' ]]
 fresh
-install_debian_editor
+install_apt_editor
 [[ -z $backup ]]
-echo 'PASS  Debian API authentication, HTTP 403, downloads, checksums, minimum versions, links, backup and rerun'
+echo 'PASS  GitHub API authentication, HTTP 403, downloads, checksums, minimum versions, links, backup and rerun'

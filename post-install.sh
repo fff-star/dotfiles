@@ -6,6 +6,19 @@ die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 warn() { printf 'Warning: %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+select_platform() {
+    case $ID in
+        debian) manager=apt-get ;;
+        ubuntu)
+            case ${VERSION_ID:-} in
+                24.04|26.04) manager=apt-get ;;
+                *) die "Unsupported Ubuntu release. Use Ubuntu 24.04 or 26.04 LTS." ;;
+            esac ;;
+        fedora) manager=dnf ;;
+        *) die "Supported systems: Debian, Fedora and Ubuntu 24.04/26.04 LTS." ;;
+    esac
+}
+
 ask() {
     local reply
     while true; do
@@ -96,7 +109,7 @@ add() {
 }
 distro_packages() {
     local -a names
-    if [[ $ID == debian ]]; then read -ra names <<< "$1"; else read -ra names <<< "$2"; fi
+    if [[ $manager == apt-get ]]; then read -ra names <<< "$1"; else read -ra names <<< "$2"; fi
     add "${names[@]}"
 }
 
@@ -106,10 +119,10 @@ plan() {
         add git ca-certificates zsh tmux fzf fd-find bat zoxide ripgrep file chafa bash-completion jq
         have curl || add curl
         distro_packages 'vim' 'vim-X11 eza'
-        if [[ $ID == debian ]]; then optional+=(eza); fi
+        if [[ $manager == apt-get ]]; then optional+=(eza); fi
         if [[ $login == yes ]]; then distro_packages passwd util-linux; fi
         add make gcc unzip tar gzip python3 python3-pip nodejs npm
-        if [[ $ID == debian ]]; then
+        if [[ $manager == apt-get ]]; then
             add python3-pynvim python3-venv
             case $(uname -m) in
                 x86_64) nvim_arch=x86_64 ts_arch=x64 ;;
@@ -156,7 +169,7 @@ plan() {
     fi
     if selected 8; then
         add mpc ncmpcpp
-        if [[ $ID == debian ]]; then add mpd; else optional+=(mpd); fi
+        if [[ $manager == apt-get ]]; then add mpd; else optional+=(mpd); fi
     fi
     if selected 9; then add qutebrowser; fi
 }
@@ -164,10 +177,11 @@ plan() {
 summary() {
     printf '\nSelected: %s\n' "$groups"
     if (( ${#packages[@]} )); then
+        if [[ $ID == ubuntu ]]; then echo "Some packages require the Ubuntu Universe repository."; fi
         printf '%s packages: %s\n' "$manager" "${packages[*]}"
         if (( ${#optional[@]} )); then printf 'If available: %s\n' "${optional[*]}"; fi
     fi
-    if selected 1 && [[ $ID == debian ]]; then
+    if selected 1 && [[ $manager == apt-get ]]; then
         echo "Download Neovim and Tree-sitter CLI from GitHub Releases. Verify SHA-256."
         echo "Back up and replace existing nvim and tree-sitter commands in $HOME/.local/bin."
     fi
@@ -177,7 +191,7 @@ summary() {
         echo "Set up Fcitx5 for $session (US keyboard + Rime). Keep IBus installed."
         echo "Set login environment, autostart, profile and Rime F4 menu. Rime Ice: $ice."
         echo "Replace $config/fcitx5/profile and $data/fcitx5/rime/default.custom.yaml."
-        if [[ $ID == debian ]]; then
+        if [[ $manager == apt-get ]]; then
             echo "Select fcitx5 via im-config (~/.xinputrc)."
         else
             echo "Enable Fcitx5 via XDG autostart."
@@ -194,9 +208,9 @@ install_packages() {
     (( ${#packages[@]} )) || return 0
     have sudo || die "Install sudo and give your normal user package installation access."
     have "$manager" || die "Missing $manager."
-    if [[ $ID == debian ]]; then sudo apt-get update; fi
+    if [[ $manager == apt-get ]]; then sudo apt-get update; fi
     if (( ${#optional[@]} )); then
-        if [[ $ID == fedora ]]; then
+        if [[ $manager == dnf ]]; then
             available=$(dnf -q repoquery --queryformat '%{name}\n' "${optional[@]}") || die "DNF repository query failed."
         else
             available=$(apt-cache dumpavail | sed -n 's/^Package: //p')
@@ -206,7 +220,7 @@ install_packages() {
             else warn "$pkg unavailable in enabled repositories. Skipping it."; fi
         done
     fi
-    if [[ $ID == debian ]]; then
+    if [[ $manager == apt-get ]]; then
         sudo apt-get install -y --no-remove "${packages[@]}"
     else
         sudo dnf install -y "${packages[@]}"
@@ -278,7 +292,7 @@ check_editor() {
         die "This checkout requires tree-sitter-cli 0.26.1 or newer."
 }
 
-install_debian_editor() {
+install_apt_editor() {
     local root="$HOME/.local/opt/post-install" bin="$HOME/.local/bin" dest tool
     release_asset neovim/neovim "nvim-linux-$nvim_arch.tar.gz" "$work/nvim.tar.gz"
     release_asset tree-sitter/tree-sitter "tree-sitter-linux-$ts_arch.gz" "$work/tree-sitter.gz"
@@ -323,11 +337,11 @@ configure_input() {
     local rime="$data/fcitx5/rime" file rel gtk=wayland
     mkdir -p "$work/rime"
     if [[ $ice == yes ]]; then stage_ice; fi
-    if [[ $ID == debian ]] && ! grep -Eq '^run_im[[:space:]]+fcitx5[[:space:]]*$' "$HOME/.xinputrc" 2>/dev/null; then
+    if [[ $manager == apt-get ]] && ! grep -Eq '^run_im[[:space:]]+fcitx5[[:space:]]*$' "$HOME/.xinputrc" 2>/dev/null; then
         # Generate the distro file in isolation, even for an existing custom .xinputrc.
-        mkdir -p "$work/debian"
-        HOME="$work/debian" im-config -n fcitx5
-        grep -Eq '^run_im[[:space:]]+fcitx5' "$work/debian/.xinputrc" || die "im-config did not select Fcitx5."
+        mkdir -p "$work/im-config"
+        HOME="$work/im-config" im-config -n fcitx5
+        grep -Eq '^run_im[[:space:]]+fcitx5' "$work/im-config/.xinputrc" || die "im-config did not select Fcitx5."
     fi
     cat > "$work/profile" <<'EOF'
 [Groups/0]
@@ -379,9 +393,9 @@ EOF
     put "$work/default.custom.yaml" "$rime/default.custom.yaml" data/fcitx5/rime/default.custom.yaml
     put "$work/profile" "$config/fcitx5/profile" config/fcitx5/profile
     put "$work/fcitx5.conf" "$config/environment.d/fcitx5.conf" config/environment.d/fcitx5.conf
-    if [[ -f $work/debian/.xinputrc ]]; then
-        put "$work/debian/.xinputrc" "$HOME/.xinputrc" home/.xinputrc
-    elif [[ $ID == fedora ]]; then
+    if [[ -f $work/im-config/.xinputrc ]]; then
+        put "$work/im-config/.xinputrc" "$HOME/.xinputrc" home/.xinputrc
+    elif [[ $manager == dnf ]]; then
         put "$work/autostart" "$config/autostart/org.fcitx.Fcitx5.desktop" config/autostart/org.fcitx.Fcitx5.desktop
     fi
     echo "Log out and back in. Use Ctrl+Space for Rime, then F4 for schemas."
@@ -422,11 +436,7 @@ main() {
     (( $# <= 1 )) || die "Too many arguments."
     # shellcheck disable=SC1091
     source /etc/os-release
-    case $ID in
-        debian) manager=apt-get ;;
-        fedora) manager=dnf ;;
-        *) die "Supported systems: Debian and Fedora." ;;
-    esac
+    select_platform
     repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
     config=${XDG_CONFIG_HOME:-$HOME/.config}
     data=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -445,8 +455,8 @@ main() {
     backup=''
     install_packages
     if selected 1; then
-        if [[ $ID == debian ]]; then
-            install_debian_editor
+        if [[ $manager == apt-get ]]; then
+            install_apt_editor
         else
             check_editor /usr/bin/nvim /usr/bin/tree-sitter
         fi
