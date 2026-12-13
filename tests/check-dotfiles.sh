@@ -35,15 +35,14 @@ editor() {
     if ! timeout 720 nvim --headless '+Lazy! install' '+lua dofile(vim.env.NVIM_TEST_SCRIPT)' '+qa' </dev/null ||
         [[ ! -s $NVIM_TEST_RESULT ]]; then
         # Headless Neovim can finish without a newline. Keep the summary marker separate.
-        printf '\nFAIL  Neovim failed to load all dependencies\n'
-        if [[ -f .local/state/nvim/mason.log ]]; then tail -40 .local/state/nvim/mason.log; fi
+        printf '\nFAIL  Neovim plugin or Tree-sitter parser check failed\n'
         exit 1
     fi
     [[ -s $tmp/plugins ]]
     while read -r plugin; do
         git -C ".local/share/nvim/lazy/$plugin" rev-parse --verify HEAD >/dev/null
     done < "$tmp/plugins"
-    printf '\nPASS  lazy.nvim repositories, Tree-sitter parsers and Mason server binaries\n'
+    printf '\nPASS  lazy.nvim repositories and Tree-sitter parsers\n'
 }
 
 case ${1:-all} in

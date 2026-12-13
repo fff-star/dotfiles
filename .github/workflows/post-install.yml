@@ -63,7 +63,12 @@ jobs:
           rm /etc/sudoers.d/desktop
       - name: Check the tools, fonts and local configs
         if: "!cancelled() && steps.packages.outcome == 'success'"
-        run: sudo -Hu desktop bash tests/check-installed.sh "$SUITE" |& tee -a /tmp/install.log
+        run: |
+          # Ubuntu 24.04's Zathura initializes GTK even for --version.
+          if [[ "${{ matrix.image }}" == ubuntu:24.04 && ($SUITE == documents || $SUITE == all) ]]; then
+            apt-get install -y --no-install-recommends xvfb xauth
+          fi
+          sudo -Hu desktop bash tests/check-installed.sh "$SUITE" |& tee -a /tmp/install.log
       - name: Compile C and C++ with GCC and Clang
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-compilers.sh |& tee -a /tmp/install.log
@@ -85,7 +90,7 @@ jobs:
       - name: Download Zimfw and check shell modules
         if: "!cancelled() && steps.dotfiles.outcome == 'success'"
         run: sudo -Hu desktop bash tests/check-dotfiles.sh shell |& tee -a /tmp/install.log
-      - name: Download Neovim plugins, parsers and language servers
+      - name: Download Neovim plugins and Tree-sitter parsers
         if: "!cancelled() && steps.dotfiles.outcome == 'success'"
         run: sudo -Hu desktop bash tests/check-dotfiles.sh editor |& tee -a /tmp/install.log
       - name: Summarize checks and skipped downloads

@@ -133,13 +133,13 @@ plan() {
             add neovim python3-neovim tree-sitter-cli
         fi
         add clang cmake ninja-build gdb
-        distro_packages 'build-essential clangd pkg-config' 'gcc-c++ clang-tools-extra pkgconf-pkg-config'
+        distro_packages 'build-essential pkg-config' 'gcc-c++ pkgconf-pkg-config'
     fi
     if selected 2; then
         add cargo
-        distro_packages rustc 'rust rust-analyzer'
+        distro_packages rustc rust
     fi
-    if selected 3; then distro_packages golang-go 'golang gopls'; fi
+    if selected 3; then distro_packages golang-go golang; fi
     if selected 4; then
         add foot fuzzel wl-clipboard grim slurp brightnessctl wireplumber xdg-desktop-portal-gtk
         optional+=(niri xwayland-satellite ghostty dms-cli)
@@ -340,8 +340,19 @@ configure_input() {
     if [[ $manager == apt-get ]] && ! grep -Eq '^run_im[[:space:]]+fcitx5[[:space:]]*$' "$HOME/.xinputrc" 2>/dev/null; then
         # Generate the distro file in isolation, even for an existing custom .xinputrc.
         mkdir -p "$work/im-config"
-        HOME="$work/im-config" im-config -n fcitx5
-        grep -Eq '^run_im[[:space:]]+fcitx5' "$work/im-config/.xinputrc" || die "im-config did not select Fcitx5."
+        if ! HOME="$work/im-config" LC_ALL=C im-config -n fcitx5 2>"$work/im-config.err"; then
+            # Ubuntu 26.04's im-config 0.62 exits when systemd-cat cannot reach journald.
+            if [[ $ID == ubuntu && $VERSION_ID == 26.04 &&
+                  $(<"$work/im-config.err") == 'Failed to create stream fd: No such file or directory' ]]; then
+                warn "im-config cannot reach journald. Writing run_im fcitx5 to .xinputrc directly."
+                echo 'run_im fcitx5' > "$work/im-config/.xinputrc"
+            else
+                die "im-config failed: $(<"$work/im-config.err")"
+            fi
+        else
+            cat "$work/im-config.err" >&2
+        fi
+        grep -Eq '^run_im[[:space:]]+fcitx5[[:space:]]*$' "$work/im-config/.xinputrc" || die "im-config did not select Fcitx5."
     fi
     cat > "$work/profile" <<'EOF'
 [Groups/0]

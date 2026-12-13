@@ -19,7 +19,7 @@ require() {
 }
 
 core() {
-    require zsh tmux fzf rg zoxide jq chafa git nvim tree-sitter gcc g++ clang clang++ clangd \
+    require zsh tmux fzf rg zoxide jq chafa git nvim tree-sitter gcc g++ clang clang++ \
         pkg-config gdb cmake ninja make node npm python3
     command -v fd >/dev/null || require fdfind
     command -v bat >/dev/null || require batcat
@@ -87,7 +87,12 @@ input_method() {
 
 documents() {
     require latexmk xelatex zathura
-    zathura --version 2>&1 | grep -i 'pdf-poppler'
+    local -a display=()
+    if [[ -z ${DISPLAY:-} ]] && command -v xvfb-run >/dev/null; then
+        display=(xvfb-run -a)
+    fi
+    "${display[@]}" zathura --version 2>&1 | tee zathura.log
+    grep -qi 'pdf-poppler' zathura.log || { echo 'FAIL  Zathura did not load pdf-poppler'; return 1; }
     cat > sample.tex <<'EOF'
 \documentclass[fontset=fandol]{ctexart}
 \begin{document}

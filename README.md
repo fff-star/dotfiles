@@ -34,4 +34,6 @@ cd "$(chezmoi source-path)"
 
 Use `./post-install.sh --dry-run` to preview without making changes, or enter `q` at any menu prompt to quit.
 
+After applying the dotfiles, open Neovim to let Mason install language servers. Use `:Mason` to check progress.
+
 After setting up Chinese input, log out and back in. Press **Ctrl+Space** to toggle Rime and **F4** to switch input schemes.

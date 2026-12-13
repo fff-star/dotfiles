@@ -22,6 +22,7 @@ fresh() { work=$(mktemp -d); backup=''; }
 sudo() { echo "$*" >> "$TMPDIR/packages"; }
 im-config() {
     [[ $1 == -n && $2 == fcitx5 && $HOME == "$work/im-config" ]] || die 'Wrong im-config call'
+    if [[ -n ${im_error:-} ]]; then echo "$im_error" >&2; return 1; fi
     echo 'run_im fcitx5' > "$HOME/.xinputrc"
 }
 export -f sudo
@@ -80,6 +81,9 @@ y'
     plan
     [[ $groups == '1 2 3 4 5 6 7 8 9' && $apply_dotfiles == no && $login == yes && $ice == yes && $nerd == yes ]]
     [[ " ${packages[*]} " == *' fcitx5-rime '* ]]
+    for pkg in clangd clang-tools-extra rust-analyzer gopls; do
+        [[ " ${packages[*]} " != *" $pkg "* ]] || die "Unexpected language server package $pkg on $platform"
+    done
     if [[ $manager == apt-get ]]; then
         [[ " ${packages[*]} " == *' librime-plugin-lua '* && " ${packages[*]} " != *' brise '* ]]
     else
@@ -99,9 +103,9 @@ n'
         [[ " ${packages[*]} " == *" $pkg "* ]] || die "Missing $pkg in group 1 on $ID"
     done
     if [[ $manager == apt-get ]]; then
-        [[ ${packages[*]} == *build-essential* && ${packages[*]} == *clangd* ]]
+        [[ ${packages[*]} == *build-essential* && ${packages[*]} == *pkg-config* ]]
     else
-        [[ ${packages[*]} == *gcc-c++* && ${packages[*]} == *clang-tools-extra* ]]
+        [[ ${packages[*]} == *gcc-c++* && ${packages[*]} == *pkgconf-pkg-config* ]]
     fi
     [[ ${packages[*]} != *fcitx* && ${packages[*]} != *cargo* && ${packages[*]} != *golang* ]]
     menu >/dev/null <<<'2
@@ -219,6 +223,28 @@ for platform in ubuntu:24.04 ubuntu:26.04; do
     [[ ! -e $config/autostart/org.fcitx.Fcitx5.desktop ]]
     echo "PASS  $platform Wayland, im-config and Rime Ice"
 done
+
+# Only the specific Ubuntu 26.04 journald failure may fall back to a manual selection.
+use_platform ubuntu:26.04
+ice=no
+echo 'run_im ibus' > "$HOME/.xinputrc"
+fresh
+im_error='Failed to create stream fd: No such file or directory'
+configure_input 2>"$root/im-warning"
+check "$root/im-warning" 'cannot reach journald'
+check "$backup/home/.xinputrc" 'run_im ibus'
+grep -Fxq 'run_im fcitx5' "$HOME/.xinputrc"
+for platform in ubuntu:24.04 ubuntu:26.04; do
+    use_platform "$platform"
+    fresh
+    echo 'run_im ibus' > "$HOME/.xinputrc"
+    if [[ $platform == ubuntu:26.04 ]]; then im_error='Permission denied'; fi
+    if (configure_input) 2>"$root/im-failure"; then die "Ignored im-config failure on $platform"; fi
+    check "$root/im-failure" "$im_error"
+    check "$HOME/.xinputrc" 'run_im ibus'
+done
+unset im_error
+echo 'PASS  Ubuntu 26.04 missing journal fallback and unrelated im-config errors'
 
 # Check the independent groups and optional packages on all targets.
 apt-cache() { printf 'Package: eza\nPackage: niri\n'; }
