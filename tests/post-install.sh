@@ -303,6 +303,64 @@ install_font
 [[ -z $backup ]]
 echo 'PASS  failed font download, corrupt ZIP, invalid face, backup and rerun'
 
+# Exercise the actual menu across separate processes. Interrupt configuration
+# first, then fail a later download, and retry with exactly the same choices.
+if (( EUID != 0 )); then
+    (
+        export HOME="$root/recovery home"
+        export XDG_CONFIG_HOME="$HOME/custom config" XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
+        profile="$XDG_CONFIG_HOME/fcitx5/profile"
+        envfile="$XDG_CONFIG_HOME/environment.d/fcitx5.conf"
+        words="$XDG_DATA_HOME/fcitx5/rime"
+        font="$XDG_DATA_HOME/fonts/0xProto/$regular"
+        backups="$XDG_STATE_HOME/post-install"
+        mkdir -p "${profile%/*}" "$envfile" "$words/user.userdb" "${font%/*}"
+        echo original-profile > "$profile"
+        echo learned > "$words/user.userdb/data"
+        echo personal > "$words/custom_phrase.txt"
+        echo original-font > "$font"
+        echo 'run_im ibus' > "$HOME/.xinputrc"
+
+        curl() {
+            [[ $* == *'/0xProto.zip'* ]] || die 'Unexpected download'
+            [[ -f $TMPDIR/font-ready ]] || return 22
+            cp "$TMPDIR/good.zip" "$work/font.zip"
+        }
+        chezmoi() { echo applied >> "$TMPDIR/applied"; }
+        export regular
+        export -f curl fc-scan fc-cache fc-match im-config dnf apt-cache chezmoi
+        answers=$'5 6 8\ny\ny\ny\ny\ny'
+        retry() { ./post-install.sh <<< "$answers" >"$root/retry.log" 2>&1; }
+
+        if retry; then die 'Ignored a directory in place of a config file'; fi
+        check "$root/retry.log" "Expected a file at $envfile"
+        [[ -d $envfile && ! -e $root/applied ]]
+        check "$profile" 'DefaultIM=rime'
+        check "$backups"/backup.*/config/fcitx5/profile original-profile
+        rmdir "$envfile"
+
+        if retry; then die 'Ignored an interrupted font download'; fi
+        check "$root/retry.log" 'Cannot download 0xProto'
+        check "$envfile" 'GTK_IM_MODULE=wayland'
+        check "$font" original-font
+        [[ ! -e $HOME/Music && ! -e $root/applied ]]
+        touch "$root/font-ready"
+        retry || { cat "$root/retry.log"; die 'Retry did not finish'; }
+        check "$font" valid
+        check "$backups"/backup.*/data/fonts/0xProto/"$regular" original-font
+        [[ -d $HOME/Music && $(wc -l < "$root/applied") == 1 ]]
+        retry || { cat "$root/retry.log"; die 'Repeat installation failed'; }
+        if grep -Fq 'Backup:' "$root/retry.log"; then die 'Redundant backup on rerun'; fi
+        originals=("$backups"/backup.*/config/fcitx5/profile)
+        [[ ${#originals[@]} == 1 ]]
+        check "${originals[0]}" original-profile
+        check "$words/user.userdb/data" learned
+        check "$words/custom_phrase.txt" personal
+        check "$words/default.custom.yaml" rime_ice
+        echo 'PASS  menu recovery after a path conflict and failed download, original backups and user data'
+    )
+fi
+
 # Run the APT-based release installer against synthetic, local GitHub assets.
 # Both compressed payloads are real, and verification uses real SHA-256.
 use_platform debian:13

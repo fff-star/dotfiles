@@ -23,14 +23,58 @@ case ${1:-} in
 esac
 login=no nerd=yes ice=yes
 plan
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
 {
     printf '%s\nn\n' "$selection" # Apply the checkout in a separate test.
     if selected 1; then echo n; fi
     if selected 5; then echo y; fi
     if selected 6; then printf 'y\ny\n'; fi
     echo y
-} | POST_INSTALL_GITHUB_TOKEN="$token" ./post-install.sh
+} > "$tmp/answers"
+
+# Include pre-existing files so a second run cannot silently lose the first backup.
+if selected 6; then
+    mkdir -p "$HOME/.config/fcitx5" "$HOME/.local/share/fcitx5/rime"
+    echo '# original profile' > "$HOME/.config/fcitx5/profile"
+    echo '# personal phrases' > "$HOME/.local/share/fcitx5/rime/custom_phrase.txt"
+fi
+
+# Compare the installed packages and the paths managed by the menu, excluding
+# cache files and logs. File identities catch even rewrites with identical bytes.
+snapshot() (
+    cd "$HOME"
+    export LC_ALL=C
+    if [[ $manager == apt-get ]]; then
+        dpkg-query -W -f='${binary:Package} ${Version} ${db:Status-Status}\n' | sort
+    else
+        rpm -qa --qf '%{NAME}.%{ARCH} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' | sort
+    fi
+    local path
+    for path in .xinputrc .config/{fcitx5,environment.d,autostart,mpd} Music \
+                .local/{bin,opt/post-install,state/post-install,share/{fcitx5,fonts,lyrics}}; do
+        if [[ -e $path || -L $path ]]; then
+            find "$path" -printf '%p %y %m %i %l\n' | sort
+            find "$path" -type f -print0 | sort -z | xargs -0 -r sha256sum
+        fi
+    done
+)
+
+for pass in 1 2; do
+    echo "Installation pass $pass for groups $groups"
+    POST_INSTALL_GITHUB_TOKEN="$token" ./post-install.sh < "$tmp/answers"
+    if selected 6; then
+        originals=("$HOME"/.local/state/post-install/backup.*/config/fcitx5/profile)
+        [[ ${#originals[@]} == 1 ]] && grep -Fxq '# original profile' "${originals[0]}" ||
+            die "Original Fcitx5 profile missing or backed up twice"
+        grep -Fxq '# personal phrases' "$HOME/.local/share/fcitx5/rime/custom_phrase.txt" ||
+            die "Personal Rime phrases were overwritten"
+    fi
+    snapshot > "$tmp/pass-$pass"
+done
 unset token
+diff -u "$tmp/pass-1" "$tmp/pass-2" || die "Repeated installation changed packages or managed files"
+echo "PASS  groups $groups unchanged after a second installation"
 
 installed() {
     if [[ $manager == apt-get ]]; then

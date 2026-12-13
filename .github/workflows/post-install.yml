@@ -54,7 +54,7 @@ jobs:
           bash -n dot_bashrc
           shellcheck -S error post-install.sh tests/*.sh
           sudo -Hu desktop bash tests/post-install.sh
-      - name: Download and install via the interactive menu
+      - name: Install twice and compare packages, files and backups
         id: packages
         env:
           POST_INSTALL_GITHUB_TOKEN: ${{ (matrix.image == 'debian:13' || startsWith(matrix.image, 'ubuntu:')) && (matrix.suite == 'default' || matrix.suite == 'all') && github.token || '' }}
@@ -75,7 +75,7 @@ jobs:
       - name: Deploy Rime Ice with real Fcitx5
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-rime.sh /home/desktop |& tee -a /tmp/install.log
-      - name: Install chezmoi and apply the checkout
+      - name: Apply the checkout twice and verify chezmoi targets
         id: dotfiles
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: |
@@ -83,7 +83,11 @@ jobs:
           # The /lb installer writes to .local/bin relative to its working directory.
           sudo -Hu desktop sh -c 'cd "$HOME" && exec sh ./install-chezmoi'
           sudo -Hu desktop /home/desktop/.local/bin/chezmoi --version
-          sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
+          for pass in 1 2; do
+            sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
+            sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" verify
+          done
+          echo 'PASS  chezmoi targets verified after both applications' | tee -a /tmp/install.log
       - name: Validate the chezmoi layout, foot and niri
         if: "!cancelled() && steps.dotfiles.outcome == 'success'"
         run: sudo -Hu desktop bash tests/check-dotfiles.sh layout |& tee -a /tmp/install.log

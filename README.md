@@ -4,15 +4,28 @@ Interactive setup for Debian 13, Fedora 44, and Ubuntu 24.04 and 26.04 LTS. On U
 
 ## Quick start
 
-Install [chezmoi](https://www.chezmoi.io/install/) and Git, then run these commands as your regular user. The script uses `sudo` for package installation.
+With Git and curl installed, run **one** of these commands as your regular user to install [chezmoi](https://www.chezmoi.io/install/) in `~/.local/bin` and download the dotfiles.
+
+**GitHub**
 
 ```bash
-chezmoi init https://github.com/fff-star/dotfiles.git
-cd "$(chezmoi source-path)"
-./post-install.sh
+sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b "$HOME/.local/bin" init https://github.com/fff-star/dotfiles.git
 ```
 
-`chezmoi init` downloads the repo without applying the dotfiles. Skip the first command if you already manage this repo with chezmoi.
+**Codeberg**
+
+```bash
+sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b "$HOME/.local/bin" init https://codeberg.org/fff-star/dotfiles.git
+```
+
+By default, the menu asks before applying the dotfiles. To apply them immediately, replace `init` with `init --apply` and skip the apply prompt later.
+
+Run the menu with the commands below. If you already manage this repo with chezmoi, start here. Package installation uses `sudo`.
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+cd "$(chezmoi source-path)" && ./post-install.sh
+```
 
 ## Using the menu
 
@@ -33,6 +46,8 @@ cd "$(chezmoi source-path)"
 | 9 | qutebrowser |
 
 Use `./post-install.sh --dry-run` to preview without making changes, or enter `q` at any menu prompt to quit.
+
+If installation stops, fix the error and rerun the same selection. Completed steps stay in place. The script backs up changed input settings, fonts and editor links under `$XDG_STATE_HOME/post-install` (default `~/.local/state/post-install`).
 
 After applying the dotfiles, open Neovim to let Mason install language servers. Use `:Mason` to check progress.
 
