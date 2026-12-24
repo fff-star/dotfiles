@@ -38,7 +38,7 @@ ask() {
 selected() { [[ " $groups " == *" $1 "* ]]; }
 
 menu() {
-    local line item
+    local line item default_groups=1 scope="all of this checkout's dotfiles"
     local -a choices
     cat <<EOF
 
@@ -59,12 +59,12 @@ Post-install  /  $PRETTY_NAME
 Enter numbers, e.g. 1 2 6, or 'all' for 1-9. Use q to quit.
 EOF
     while true; do
-        printf 'Select [1 4 5 6]: '
+        printf 'Select [%s]: ' "$default_groups"
         IFS= read -r line || die "Input closed. Stopping."
         case ${line,,} in
             q|quit) exit 0 ;;
             all) line='1 2 3 4 5 6 7 8 9' ;;
-            '') line='1 4 5 6' ;;
+            '') line=$default_groups ;;
         esac
         read -ra choices <<< "${line//,/ }"
         groups=''
@@ -79,7 +79,8 @@ EOF
     done
 
     apply_dotfiles=no
-    if ask "Apply this checkout's dotfiles with chezmoi after installation? [y/N]" n; then
+    if [[ $groups == 1 ]]; then scope="only the core shell, editor and CLI dotfiles"; fi
+    if ask "Apply $scope with chezmoi after installation? [y/N]" n; then
         apply_dotfiles=yes
     fi
     login=no nerd=no ice=no session=wayland
@@ -219,7 +220,9 @@ summary() {
         echo "Leave learned words, sync data and unrelated files in place."
     fi
     if selected 8; then echo "Prepare Music, playlists and lyrics directories."; fi
-    if [[ $apply_dotfiles == yes ]]; then
+    if [[ $apply_dotfiles == yes && $groups == 1 ]]; then
+        echo "Apply only shell, editor and CLI dotfiles from $repo with chezmoi."
+    elif [[ $apply_dotfiles == yes ]]; then
         echo "Run chezmoi apply from $repo (prompt on existing changes)."
         echo "Use ~/.config/niri -> niri-noctalia, user services and local Noctalia plugins."
         if [[ -d $HOME/.config/niri && ! -L $HOME/.config/niri ]]; then
@@ -468,10 +471,27 @@ install_font() {
     fi
 }
 
+# Limit group 1 to the same targets for both apply and verify.
+core_chezmoi() {
+    local -a targets=(
+        "$HOME"/.{zshrc,zimrc,p10k.zsh,vimrc}
+        "$HOME"/.config/{bat,btop,lazygit,nvim,tmux,yazi}
+        "$HOME"/.local/bin/fzf-preview.sh
+    )
+    # Respect the Bash opt-out in .chezmoiignore.
+    if [[ -e $HOME/.bashrc || ! -e $HOME/.bashrc.bak ]]; then targets+=("$HOME/.bashrc"); fi
+    chezmoi --source "$repo" "$@" "${targets[@]}"
+}
+
 # chezmoi now manages niri as a symlink. Keep the entire old tree, including
 # files outside version control, and restore it if applying the checkout fails.
 apply_checkout() {
     local target="$HOME/.config/niri" saved='' rc
+    if [[ ${groups:-} == 1 ]]; then
+        mkdir -p "$HOME/.config" "$HOME/.local/bin" || return 1
+        core_chezmoi apply --less-interactive
+        return
+    fi
     if [[ -d $target && ! -L $target ]]; then
         saved=$(mktemp -d "$HOME/.config/niri-backup.XXXXXXXX") || return 1
         mv -T -- "$target" "$saved/niri" || return 1
@@ -543,7 +563,7 @@ main() {
     if [[ $apply_dotfiles == yes ]] && ! have chezmoi; then
         die "Applying dotfiles requires chezmoi. Install it first or answer no to skip this step."
     fi
-    if [[ $apply_dotfiles == yes && -d $HOME/.config/niri && ! -L $HOME/.config/niri ]]; then
+    if [[ $apply_dotfiles == yes && $groups != 1 && -d $HOME/.config/niri && ! -L $HOME/.config/niri ]]; then
         if ! ask "Back up the existing niri directory and switch to the Noctalia symlink? [y/N]" n; then
             echo "Cancelled. No changes."
             return

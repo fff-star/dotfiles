@@ -20,6 +20,15 @@ mkdir -p "$XDG_DATA_HOME" "$XDG_STATE_HOME/noctalia"
 echo 'patch: {}' > "$XDG_DATA_HOME/fcitx5/rime/default.custom.yaml"
 echo '# Keep the existing GUI state' > "$XDG_STATE_HOME/noctalia/settings.toml"
 echo '# Existing file handlers' > "$XDG_CONFIG_HOME/mimeapps.list"
+echo '# Bash disabled' > "$HOME/.bashrc.bak"
+groups=1
+apply_checkout </dev/null
+core_chezmoi verify
+[[ -s $HOME/.zshrc && ! -e $HOME/.bashrc && ! -L $HOME/.config/niri ]]
+grep -Fxq legacy "$HOME/.config/niri/config.kdl"
+[[ ! -e $HOME/.config/niri-noctalia && ! -e $HOME/.config/fcitx5 ]]
+echo 'PASS  core tools preserved the old desktop and the Bash opt-out'
+groups='4 5 6'
 for pass in 1 2; do
     echo "Migration pass $pass"
     apply_checkout </dev/null

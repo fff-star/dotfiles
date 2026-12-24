@@ -18,11 +18,13 @@ sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b "$HOME/.local/bin" init "$rep
 cd "$(chezmoi source-path)" && ./post-install.sh
 ```
 
-Run `./post-install.sh --dry-run` to preview a selection. The default selection includes the development tools, Wayland desktop, fonts and Chinese input. The script asks before installing packages or applying the dotfiles. It uses enabled repositories and reports unavailable optional packages.
+Press Enter at `Select [1]` to install only group 1 (shell and CLI tools, editors and the C/C++ toolchain). To add the Wayland desktop, fonts and Chinese input, enter `1 4 5 6`. Enter `all` for all nine groups.
+
+Run `./post-install.sh --dry-run` to preview a selection. The script asks before installing packages or applying dotfiles. With group 1 alone, opting in to chezmoi applies only the shell, editor and CLI settings and leaves the desktop untouched. Other selections offer to apply the full checkout. The script uses enabled repositories and reports unavailable optional packages.
 
 ## Moving from DMS to Noctalia
 
-When upgrading an older checkout, run `./post-install.sh` before applying with chezmoi. If `~/.config/niri` is a directory, the script asks to move it to `~/.config/niri-backup.XXXXXXXX/niri` and link `~/.config/niri` to `niri-noctalia`. It restores the old directory if chezmoi fails. The backup includes files that chezmoi did not manage.
+When upgrading an older desktop checkout, run `./post-install.sh`, include group 4 and opt in to applying the full checkout. If `~/.config/niri` is a directory, the script asks to move it to `~/.config/niri-backup.XXXXXXXX/niri` and link `~/.config/niri` to `niri-noctalia`. It restores the old directory if chezmoi fails. The backup includes files that chezmoi did not manage.
 
 Start a new niri session to load the user services. On systems with Noctalia 5, the checkout includes the Quiet Center, power profile and recording timer plugins. Without Noctalia, Super+D opens fuzzel. Install Noctalia and apply again to enable the shell bindings. Luciole is optional and GTK remains available as a file chooser.
 

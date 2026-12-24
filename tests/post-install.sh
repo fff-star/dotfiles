@@ -27,6 +27,12 @@ im-config() {
 }
 export -f sudo
 bash -n post-install.sh
+./post-install.sh --dry-run > "$root/default" <<< $'\n\n'
+check "$root/default" 'Select [1]'
+grep -Fxq 'Selected: 1' "$root/default"
+if grep -Eq '0xProto Nerd Font from GitHub|Download Rime Ice|Use Wayland settings' "$root/default"; then
+    die "Default installation prompted for desktop options"
+fi
 ./post-install.sh --dry-run > "$root/preview" <<<'10
 6,6
 
@@ -115,6 +121,18 @@ n'
         [[ ${packages[*]} == *gcc-c++* && ${packages[*]} == *pkgconf-pkg-config* ]]
     fi
     [[ ${packages[*]} != *fcitx* && ${packages[*]} != *cargo* && ${packages[*]} != *golang* ]]
+    core_packages="${packages[*]}" core_optional="${optional[*]}"
+    menu >/dev/null <<< $'\n\n'
+    plan
+    [[ $groups == 1 && $apply_dotfiles == no && $nerd == no && $ice == no ]]
+    [[ ${packages[*]} == "$core_packages" && ${optional[*]} == "$core_optional" ]]
+    for pkg in foot fuzzel wl-clipboard niri noctalia fontconfig fcitx5; do
+        [[ " $core_packages $core_optional " != *" $pkg "* ]] || die "Unexpected default package $pkg on $platform"
+    done
+    menu >/dev/null <<< $'1 4 5 6\n\n\n\n\n'
+    plan
+    [[ $groups == '1 4 5 6' && $nerd == yes && $ice == yes ]]
+    [[ " ${packages[*]} " == *' foot '* && " ${packages[*]} " == *' fcitx5 '* ]]
     menu >/dev/null <<<'2
 n'
     plan
@@ -124,10 +142,6 @@ n'
 n'
     plan
     [[ ${packages[*]} == *golang* && ${packages[*]} != *cargo* && ${packages[*]} != *rust* ]]
-    menu >/dev/null <<< $'\n\n\n\n\n'
-    [[ $groups == '1 4 5 6' && $apply_dotfiles == no ]]
-    plan
-    [[ ${packages[*]} == *clang* && ${packages[*]} != *cargo* && ${packages[*]} != *golang* ]]
     groups='2 3 4 5 6 7 8 9'
     plan
     [[ ${packages[*]} != *clang* && ${packages[*]} != *cmake* && ${packages[*]} != *gcc* ]]

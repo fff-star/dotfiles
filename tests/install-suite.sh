@@ -14,7 +14,8 @@ unset POST_INSTALL_GITHUB_TOKEN
 
 # Set the expected groups independently of the actual menu responses.
 case ${1:-} in
-    default) groups='1 4 5 6'; selection='' ;;
+    default) groups=1; selection='' ;;
+    desktop) groups='4 5 6'; selection=$groups ;;
     languages) groups='2 3'; selection=$groups ;;
     documents) groups=7; selection=$groups ;;
     media) groups='8 9'; selection=$groups ;;
@@ -35,7 +36,9 @@ trap 'rm -rf -- "$tmp"' EXIT
 
 # Include pre-existing files so a second run cannot silently lose the first backup.
 if selected 6; then
-    mkdir -p "$HOME/.config/fcitx5" "$HOME/.local/share/fcitx5/rime"
+    # Match chezmoi's private directories so apply never needs a TTY to change modes.
+    mkdir -p "$HOME/.config" "$HOME/.local/share"
+    (umask 077; mkdir -p "$HOME/.config/fcitx5" "$HOME/.local/share/fcitx5/rime")
     echo '# original profile' > "$HOME/.config/fcitx5/profile"
     echo '# personal phrases' > "$HOME/.local/share/fcitx5/rime/custom_phrase.txt"
 fi

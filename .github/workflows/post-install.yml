@@ -18,7 +18,7 @@ jobs:
       matrix:
         image: ['debian:13', 'fedora:44', 'fedora:45', 'ubuntu:24.04', 'ubuntu:26.04']
         # A manual run also exercises the combined package transaction.
-        suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["all"]' || '["default","languages","documents","media"]') }}
+        suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["all"]' || '["default","desktop","languages","documents","media"]') }}
     container: ${{ matrix.image }}
     defaults:
       run:
@@ -33,7 +33,7 @@ jobs:
             apt-get update
             apt-get install -y --no-install-recommends sudo git ca-certificates
           else
-            dnf install -y sudo git-core shadow-utils diffutils findutils
+            dnf install -y sudo git-core shadow-utils diffutils findutils tar gzip
           fi
           mkdir /tmp/empty-skel
           useradd -m -k /tmp/empty-skel -s /bin/bash desktop
@@ -49,7 +49,7 @@ jobs:
           if command -v apt-get >/dev/null; then
             apt-get install -y --no-install-recommends shellcheck zip unzip jq tar gzip
           else
-            dnf install -y ShellCheck zip unzip jq tar gzip
+            dnf install -y ShellCheck zip unzip jq
           fi
           bash -n dot_bashrc
           shellcheck -x -S warning post-install.sh tests/*.sh
@@ -73,30 +73,28 @@ jobs:
         if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-compilers.sh |& tee -a /tmp/install.log
       - name: Deploy Rime Ice with real Fcitx5
-        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
+        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'desktop' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-rime.sh /home/desktop |& tee -a /tmp/install.log
       - name: Apply the checkout twice and verify chezmoi targets
         id: dotfiles
-        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
+        if: "!cancelled() && steps.packages.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'desktop' || matrix.suite == 'all')"
         run: |
           sudo -Hu desktop curl --retry 3 -fsSL https://get.chezmoi.io/lb -o /home/desktop/install-chezmoi
           # The /lb installer writes to .local/bin relative to its working directory.
           sudo -Hu desktop sh -c 'cd "$HOME" && exec sh ./install-chezmoi'
           sudo -Hu desktop /home/desktop/.local/bin/chezmoi --version
-          sudo -Hu desktop env PATH="/home/desktop/.local/bin:$PATH" bash tests/check-migration.sh
-          for pass in 1 2; do
-            sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
-            sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" verify
-          done
-          echo 'PASS  chezmoi targets verified after both applications' | tee -a /tmp/install.log
+          if [[ $SUITE != default ]]; then
+            sudo -Hu desktop env PATH="/home/desktop/.local/bin:$PATH" bash tests/check-migration.sh |& tee -a /tmp/install.log
+          fi
+          sudo -Hu desktop env PATH="/home/desktop/.local/bin:$PATH" bash tests/check-apply.sh "$SUITE" |& tee -a /tmp/install.log
       - name: Validate the chezmoi layout, foot and niri
-        if: "!cancelled() && steps.dotfiles.outcome == 'success'"
+        if: "!cancelled() && steps.dotfiles.outcome == 'success' && (matrix.suite == 'desktop' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-dotfiles.sh layout |& tee -a /tmp/install.log
       - name: Download Zimfw and check shell modules
-        if: "!cancelled() && steps.dotfiles.outcome == 'success'"
+        if: "!cancelled() && steps.dotfiles.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-dotfiles.sh shell |& tee -a /tmp/install.log
       - name: Download Neovim plugins and Tree-sitter parsers
-        if: "!cancelled() && steps.dotfiles.outcome == 'success'"
+        if: "!cancelled() && steps.dotfiles.outcome == 'success' && (matrix.suite == 'default' || matrix.suite == 'all')"
         run: sudo -Hu desktop bash tests/check-dotfiles.sh editor |& tee -a /tmp/install.log
       - name: Summarize checks and skipped downloads
         if: always()
@@ -106,7 +104,7 @@ jobs:
             grep -E '^(PASS|SKIP|FAIL|Warning:|Error:)' /tmp/install.log >> "$GITHUB_STEP_SUMMARY" || true
             # Surface installer errors in the run annotations, even without log access.
             if [[ "${{ job.status }}" == failure ]]; then
-              grep -E '^(FAIL |Error: |E: )' /tmp/install.log | tail -3 | while IFS= read -r line; do
+              grep -E '^(FAIL |Error: |E: |chezmoi: )' /tmp/install.log | tail -3 | while IFS= read -r line; do
                 printf '::error::%s\n' "${line//%/%25}"
               done || true
             fi

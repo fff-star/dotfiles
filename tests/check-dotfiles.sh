@@ -26,8 +26,6 @@ layout() {
     for plugin in quick-power quiet-center recording; do
         [[ -s .local/share/noctalia/plugins/$plugin/plugin.toml ]]
     done
-    zsh -n .zshrc
-    zsh -n .p10k.zsh
     bash -n .local/share/noctalia/plugins/quiet-center/preview.sh
     /usr/bin/python3 - <<'PY'
 import ast, json, pathlib, tomllib, pyudev
@@ -54,6 +52,8 @@ PY
 }
 
 shell() {
+    zsh -n .zshrc
+    zsh -n .p10k.zsh
     timeout 240 zsh -ic '[[ -f ~/.zim/init.zsh && -n "$FZF_DEFAULT_COMMAND" ]]'
     while read -r directive module _; do
         [[ $directive == zmodule ]] || continue

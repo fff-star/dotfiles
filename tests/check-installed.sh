@@ -145,12 +145,13 @@ browser() {
 }
 
 case ${1:-} in
-    default) checks=(core wayland fonts input_method) ;;
+    default) checks=(core) ;;
+    desktop) checks=(wayland fonts input_method) ;;
     languages) checks=(languages) ;;
     documents) checks=(documents) ;;
     media) checks=(music browser) ;;
     all) checks=(core languages wayland fonts input_method documents music browser) ;;
-    *) echo "Use default, languages, documents, media or all." >&2; exit 2 ;;
+    *) echo "Use default, desktop, languages, documents, media or all." >&2; exit 2 ;;
 esac
 failed=0
 for check in "${checks[@]}"; do
