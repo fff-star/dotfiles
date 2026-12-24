@@ -1,0 +1,50 @@
+[Default Applications]
+{{ if stat "/usr/share/applications/google-chrome.desktop" -}}
+text/html=google-chrome.desktop
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/https=google-chrome.desktop
+x-scheme-handler/about=google-chrome.desktop
+x-scheme-handler/unknown=google-chrome.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/clash-verge.desktop" -}}
+x-scheme-handler/clash=clash-verge.desktop
+x-scheme-handler/clash-verge=clash-verge.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/org.pwmt.zathura.desktop" -}}
+application/pdf=org.pwmt.zathura.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/nvim.desktop" -}}
+text/plain=nvim.desktop
+text/markdown=nvim.desktop
+text/x-python=nvim.desktop
+text/x-shellscript=nvim.desktop
+application/json=nvim.desktop
+application/x-zerosize=nvim.desktop
+text/x-c++src=nvim.desktop
+text/x-csrc=nvim.desktop
+{{ else if stat "/usr/share/applications/org.neovim.nvim.desktop" -}}
+text/plain=org.neovim.nvim.desktop
+text/markdown=org.neovim.nvim.desktop
+text/x-python=org.neovim.nvim.desktop
+text/x-shellscript=org.neovim.nvim.desktop
+application/json=org.neovim.nvim.desktop
+application/x-zerosize=org.neovim.nvim.desktop
+text/x-c++src=org.neovim.nvim.desktop
+text/x-csrc=org.neovim.nvim.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/dev.zed.Zed.desktop" -}}
+text/javascript=dev.zed.Zed.desktop
+text/x-c=dev.zed.Zed.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/claude-code-url-handler.desktop" -}}
+x-scheme-handler/claude-cli=claude-code-url-handler.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/chatgpt.desktop" -}}
+x-scheme-handler/codex=chatgpt.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/evolution.desktop" -}}
+x-scheme-handler/mailto=evolution.desktop
+{{ end -}}
+{{ if stat "/usr/share/applications/dev.noctalia.luciole.desktop" -}}
+inode/directory=dev.noctalia.luciole.desktop
+{{ end -}}

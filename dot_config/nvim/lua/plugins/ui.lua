@@ -5,6 +5,7 @@ return {
         lazy = false,
         priority = 1000,
         config = function()
+            local nearblack = require("config.nearblack")
             require("catppuccin").setup({
                 flavour = "mocha", -- latte, frappe, macchiato, mocha
                 background = {     -- :h background
@@ -60,8 +61,8 @@ return {
                         background = true,
                     },
                 },
-                color_overrides = {},
-                custom_highlights = {},
+                color_overrides = { mocha = nearblack.colors },
+                custom_highlights = nearblack.highlights,
                 default_integrations = true,
                 auto_integrations = false,
                 integrations = {
@@ -77,6 +78,9 @@ return {
                 },
             })
             vim.cmd.colorscheme "catppuccin"
+            for index, color in pairs(nearblack.terminal) do
+                vim.g["terminal_color_" .. index] = color
+            end
         end,
     },
     {

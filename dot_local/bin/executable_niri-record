@@ -1,0 +1,102 @@
+#!/usr/bin/python3
+"""Toggle a single on-demand wf-recorder job. Capture only the default playback monitor."""
+import json, os, signal, subprocess as sp, sys, time
+from pathlib import Path
+from datetime import datetime
+
+unit = 'niri-screen-record.service'
+marker = Path(os.environ['XDG_RUNTIME_DIR']) / 'niri-record.time'
+def notify(text):
+    sp.run(['notify-send', '-a', 'Screen Recorder', 'Screen Recorder', text], check=False)
+
+def refresh():
+    try:
+        sp.run(['noctalia','msg','plugin','local/recording:timer','all','refresh'],timeout=2)
+    except (OSError,sp.TimeoutExpired):
+        pass
+
+def playback_audio():
+    # Resolve at capture time, including after a headset or HDMI change.
+    info = sp.check_output(['wpctl','inspect','@DEFAULT_AUDIO_SINK@'], text=True, timeout=4)
+    props = {}
+    for line in info.splitlines():
+        key, sep, value = line.lstrip(' *').partition(' = ')
+        if sep:
+            props[key] = value.strip('"')
+    if props.get('media.class') != 'Audio/Sink' or not props.get('node.name'):
+        raise RuntimeError('No default audio output. Check your sound settings.')
+    monitor = props['node.name'] + '.monitor'
+    sources = sp.check_output(['ffmpeg','-hide_banner','-sources','pulse'],
+                              text=True, stderr=sp.STDOUT, timeout=5)
+    if not any(line.lstrip(' *').startswith(monitor + ' ') for line in sources.splitlines()):
+        raise RuntimeError('System audio monitor unavailable. Recording cancelled.')
+    return ['--audio-backend=pulse','--audio=' + monitor,'-C','aac']
+
+def run(mode):
+    child = None
+    stopped = False
+    def stop(*_):
+        nonlocal stopped
+        stopped = True
+        if child is not None and child.poll() is None:
+            child.send_signal(signal.SIGINT)
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    if mode == 'region':
+        child = sp.Popen(['slurp'],stdout=sp.PIPE,text=True)
+        rect = child.communicate()[0].strip()
+        if child.returncode or not rect or stopped: return
+        capture = ['-g',rect]
+        time.sleep(.18)
+    else:
+        out = json.loads(sp.check_output(['niri','msg','-j','focused-output']))
+        capture = ['-o',out['name']]
+    audio = playback_audio()
+    dest = Path.home() / 'Videos' / 'Recordings'
+    dest.mkdir(parents=True,exist_ok=True)
+    name = datetime.now().strftime('Recording-%Y%m%d-%H%M%S-%f')
+    hardware = ['-c','h264_vaapi','-d','/dev/dri/renderD128']
+    software = ['-c','libx264','-p','preset=ultrafast','-x','yuv420p']
+    for codec in (hardware,software):
+        if stopped: return
+        path = dest / (name + ('-cpu' if codec == software else '') + '.mp4')
+        child = sp.Popen(['wf-recorder',*capture,*audio,*codec,'-D','-r','30','-f',str(path)],stdin=sp.DEVNULL)
+        start = time.time()
+        if stopped: stop()
+        try:
+            marker.write_text(f'{child.pid} {int(start*1000)}')
+            refresh()
+            status = child.wait()
+        finally:
+            marker.unlink(missing_ok=True)
+            refresh()
+        if path.exists() and path.stat().st_size:
+            valid = sp.run(['ffprobe','-v','error','-show_entries','stream=codec_type','-of','csv=p=0',str(path)],stdout=sp.PIPE)
+            if valid.returncode == 0 and b'video' in valid.stdout.splitlines():
+                if b'audio' not in valid.stdout.splitlines():
+                    notify('Video saved without system audio: ' + path.name)
+                    return
+                notify(('Saved' if stopped or status == 0 else 'Recording interrupted. Check file') + ' in ~/Videos/Recordings/\n' + path.name)
+                return
+        elif path.exists():
+            path.unlink()
+        if stopped or time.time()-start > 5: break
+    notify('Recording failed. See journalctl --user -u '+unit)
+
+def toggle(mode):
+    ctl=['systemctl','--user']
+    if sp.run([*ctl,'is-active','--quiet',unit]).returncode==0:
+        sp.run([*ctl,'kill','--kill-whom=main','--signal=SIGINT',unit],check=True)
+    elif mode != 'stop':
+        sp.run(['systemd-run','--user','--collect','--quiet','--unit='+unit,
+                '--property=PartOf=graphical-session.target','--property=UMask=0077',
+                str(Path(__file__).resolve()),'--run',mode],check=True)
+
+if __name__ == '__main__':
+    try:
+        if sys.argv[1:] in (['--run','full'],['--run','region']): run(sys.argv[2])
+        elif len(sys.argv)==2 and sys.argv[1] in ('full','region','stop'): toggle(sys.argv[1])
+        else: sys.exit('Usage: niri-record full|region|stop')
+    except Exception as exc:
+        notify('Could not record: '+str(exc)[:150])
+        raise

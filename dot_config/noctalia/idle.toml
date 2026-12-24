@@ -1,0 +1,17 @@
+[idle]
+behavior_order = ["screen-off", "lock", "lock-and-suspend"]
+
+[idle.behavior.screen-off]
+enabled = true
+timeout = 300
+action = "screen_off"
+
+[idle.behavior.lock]
+enabled = true
+timeout = 600
+action = "lock"
+
+[idle.behavior.lock-and-suspend]
+enabled = false
+action = "lock_and_suspend"
+timeout = 0

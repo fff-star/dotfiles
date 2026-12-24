@@ -1,0 +1,10 @@
+id = "local/quick-power"
+name = "Power Profile"
+author = "local"
+version = "1.0.5"
+plugin_api = 62
+description = "Left click for the next profile, right click for the previous one. The icon updates after system confirmation."
+icon = "gauge"
+[[widget]]
+id = "mode"
+entry = "mode.luau"

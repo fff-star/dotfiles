@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Keywords=Luciole;Files;File Manager;folders;文件;文件管理器;
+Exec=luciole --file-chooser-service
+Icon=dev.noctalia.luciole
+Terminal=false
+NoDisplay=true

@@ -1,0 +1,213 @@
+#!/usr/bin/python3
+"""Display menu for a laptop and one external output. Only manage our own mirror."""
+import json, os, select, signal, subprocess as sp, time
+from pathlib import Path
+import pyudev
+
+MODES = ('Internal Only', 'Mirror', 'Extend', 'External Only')
+PANEL = ('eDP-', 'LVDS-', 'DSI-')
+menu = mirror = pair = None
+
+def notify(message):
+    print(message, flush=True)
+    sp.run(['notify-send','-a','Display Mode','Display Mode',message], timeout=4, check=False)
+
+def msg(*args):
+    result = sp.run(['niri','msg','-j',*map(str,args)], text=True, capture_output=True, timeout=4)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or 'Niri command failed')
+    return json.loads(result.stdout) if result.stdout.strip() and args[0] in ('outputs','windows','workspaces') else None
+
+def connected():
+    result=set()
+    for file in Path('/sys/class/drm').glob('card*-*/status'):
+        try:
+            if file.read_text().strip()=='connected':
+                result.add(file.parent.name.split('-',1)[1])
+        except OSError:
+            pass
+    return result
+
+def active(out):
+    return {n for n,v in out.items() if v.get('logical') is not None and v.get('current_mode') is not None}
+
+def screens(out):
+    names=set(out) | connected()
+    inside=next((n for n in sorted(names) if n.startswith(PANEL)),None)
+    ext=sorted(n for n in names if n.startswith(('HDMI-', 'DP-', 'DVI-', 'VGA-')))
+    return inside,ext
+
+def wait_for(test,seconds=4):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        if test(): return True
+        time.sleep(.12)
+    return False
+
+def enable(n):
+    if n not in active(msg('outputs')):
+        msg('output',n,'on')
+        if not wait_for(lambda:n in active(msg('outputs'))):
+            raise RuntimeError('Could not activate '+n)
+
+def stop(p):
+    if p and p.poll() is None:
+        p.terminate()
+        try: p.wait(timeout=1)
+        except sp.TimeoutExpired:
+            p.kill()
+            p.wait()
+
+def unmirror():
+    global mirror
+    stop(mirror)
+    mirror=None
+
+def location():
+    if not mirror or mirror.poll() is not None: return None,None
+    w=next((w for w in msg('windows') if w['pid']==mirror.pid),None)
+    if not w: return None,None
+    workspace=next((a for a in msg('workspaces') if a['id']==w['workspace_id']),{})
+    return w['id'],workspace.get('output')
+
+def current(out,i,e):
+    live=active(out)
+    if i in live and e in live:
+        return 1 if location()[1]==e else 2
+    if i in live: return 0
+    if e in live: return 3
+    return -1
+
+def start_mirror(i,e):
+    global mirror
+    if location()[1]==e: return
+    unmirror()
+    mirror=sp.Popen(['wl-mirror','--fullscreen-output',e,'--scaling','fit',i])
+    try:
+        if not wait_for(lambda:mirror.poll() is not None or location()[0] is not None) or mirror.poll() is not None:
+            raise RuntimeError('Mirror failed to start. Both displays remain enabled.')
+        wid,dest=location()
+        if dest!=e:
+            msg('action','move-window-to-monitor','--id',wid,e)
+        if not wait_for(lambda:location()[1]==e):
+            raise RuntimeError('Mirror could not move to '+e)
+        msg('action','focus-monitor',i)
+    except Exception:
+        unmirror()
+        raise
+
+def apply(mode,i,e):
+    out=msg('outputs')
+    inner,external=screens(out)
+    if not i or inner!=i or external!=([e] if e else []):
+        raise RuntimeError('Display connection changed or multiple displays found. Reopen the menu.')
+    if mode and not e: raise RuntimeError('Connect an external display first.')
+    if mode==current(out,i,e) and not (mirror and mode!=1): return
+    target=e if mode==3 else i
+    enable(target)
+    if mode!=1: unmirror()
+    if mode in (0,3):
+        other=i if mode==3 else e
+        live=active(msg('outputs'))
+        if other in live and target in live:
+            msg('output',other,'off')
+            time.sleep(.25)
+            if target not in active(msg('outputs')):
+                enable(i)
+                raise RuntimeError('Display disconnected. Restored internal display.')
+    else:
+        enable(e)
+        if mode==1: start_mirror(i,e)
+    if not wait_for(lambda:current(msg('outputs'),i,e)==mode):
+        raise RuntimeError('Could not confirm the selected mode.')
+    print('Display mode:', MODES[mode],flush=True)
+
+def close_menu():
+    global menu
+    stop(menu)
+    menu=None
+
+def open_menu():
+    global menu,pair
+    out=msg('outputs')
+    i,ext=screens(out)
+    if len(ext)>1 or not i:
+        notify('This menu supports one laptop screen and one external display.')
+        return
+    e=ext[0] if ext else None
+    pair=(i,e)
+    mode=current(out,i,e)
+    rows=[(' ✓  ' if k==mode else '    ')+name+('   —' if not e and k else '') for k,name in enumerate(MODES)]
+    title='Display Mode   ·   '+(e or 'No HDMI / DP')
+    cmd=['fuzzel','--config=/dev/null','--namespace=niri-display-menu','--dmenu','--index',
+         '--no-sort','--hide-prompt','--mesg='+title,'--lines=4','--width=32',
+         '--font=0xProto Nerd Font:size=11','--line-height=36','--horizontal-pad=18',
+         '--vertical-pad=12','--inner-pad=8','--layer=overlay','--border-radius=12',
+         '--border-width=1','--selection-radius=6','--background-color=080808ff',
+         '--border-color=626262ff','--text-color=e5e5e5ff','--message-color=aaaaaaff',
+         '--selection-color=333333ff','--selection-text-color=ffffffff',
+         '--select-index='+str(max(0,mode))]
+    if i in active(out):cmd+=['--output='+i]
+    menu=sp.Popen(cmd,stdin=sp.PIPE,stdout=sp.PIPE,text=True)
+    menu.stdin.write('\n'.join(rows)+'\n')
+    menu.stdin.close()
+
+def finish_menu():
+    global menu
+    p,menu=menu,None
+    answer=p.stdout.read().strip()
+    if p.wait()==0 and answer in ('0','1','2','3'):
+        apply(int(answer),*pair)
+
+def hotplug(old,new):
+    global menu
+    if old==new:return
+    close_menu()
+    gone=old-new
+    if gone:
+        unmirror()
+        out=msg('outputs')
+        i,ext=screens(out)
+        if i and not ext and i not in active(out):enable(i)
+    if any(n.startswith('HDMI-') for n in new-old):
+        time.sleep(.45)
+        open_menu()
+
+def main():
+    global mirror
+    monitor=pyudev.Monitor.from_netlink(pyudev.Context())
+    monitor.filter_by('drm')
+    monitor.start()
+    r,w=os.pipe2(os.O_NONBLOCK|os.O_CLOEXEC)
+    signal.set_wakeup_fd(w)
+    signal.signal(signal.SIGUSR1,lambda *args:None)
+    old=connected()
+    print('Watching displays:',sorted(old),flush=True)
+    while True:
+        readers=[r,monitor]
+        if menu:readers.append(menu.stdout)
+        # Wait indefinitely on the laptop panel. Keep a fallback for missed unplug events.
+        external = any(not name.startswith(PANEL) for name in old)
+        timeout = 3 if mirror else (15 if external else None)
+        ready,_,_=select.select(readers,[],[],timeout)
+        try:
+            if monitor in ready or not ready:
+                if monitor in ready:
+                    while monitor.poll(timeout=0) is not None:pass
+                    time.sleep(.25)
+                new=connected()
+                hotplug(old,new)
+                old=new
+            if mirror and mirror.poll() is not None:mirror=None
+            if r in ready:
+                os.read(r,4096)
+                if menu:close_menu()
+                else:
+                    old=connected()
+                    open_menu()
+            elif menu and menu.stdout in ready:finish_menu()
+        except (OSError,RuntimeError,ValueError,sp.SubprocessError) as exc:
+            close_menu()
+            notify(str(exc)[:220])
+
+if __name__=='__main__':main()

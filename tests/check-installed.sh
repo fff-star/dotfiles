@@ -23,7 +23,7 @@ core() {
         pkg-config gdb cmake ninja make node npm python3
     command -v fd >/dev/null || require fdfind
     command -v bat >/dev/null || require batcat
-    zsh -n "$repo/dot_zshrc"
+    require btop
     printf 'first\nsecond\n' | fzf --filter=second | grep -Fx second
     nvim --clean --headless '+if !has("nvim-0.12") | cquit | endif' +qa
     tree-sitter --version
@@ -58,7 +58,9 @@ languages() {
 }
 
 wayland() {
-    require foot footclient fuzzel wl-copy wl-paste grim slurp brightnessctl wpctl
+    require foot footclient fuzzel wl-copy wl-paste grim slurp brightnessctl wpctl \
+        notify-send gdbus gtk-launch ffmpeg ffprobe jq
+    /usr/bin/python3 -c 'import pyudev'
     foot --version
     fuzzel --version
     wl-copy --version
@@ -78,6 +80,9 @@ input_method() {
     require fcitx5 fcitx5-configtool
     grep -Fx 'GTK_IM_MODULE=wayland' "$config/environment.d/fcitx5.conf"
     grep -Fx 'DefaultIM=rime' "$config/fcitx5/profile"
+    grep -Fx '0=Shift_L' "$config/fcitx5/config"
+    grep -F 'accept: Control+g, send: Escape' "$data/fcitx5/rime/default.custom.yaml"
+    grep -F 'switches/@0/reset' "$data/fcitx5/rime/rime_ice.custom.yaml"
     if command -v im-config >/dev/null; then
         grep -Fx 'run_im fcitx5' "$HOME/.xinputrc"
     else
@@ -136,7 +141,7 @@ browser() {
     require qutebrowser python3
     QT_QPA_PLATFORM=offscreen qutebrowser --help | grep -F -- '--config-py' >/dev/null
     python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' \
-        "$repo/dot_config/private_qutebrowser/config.py"
+        "$repo/dot_config/private_qutebrowser/config.py.tmpl"
 }
 
 case ${1:-} in

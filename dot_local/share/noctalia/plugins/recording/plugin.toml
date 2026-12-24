@@ -1,0 +1,10 @@
+id = "local/recording"
+name = "Recording timer"
+author = "local"
+version = "1.0.0"
+plugin_api = 31
+description = "Recording time. Click to stop and save."
+icon = "video"
+[[widget]]
+id = "timer"
+entry = "timer.luau"

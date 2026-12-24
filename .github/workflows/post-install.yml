@@ -2,9 +2,9 @@ name: Post-install
 on:
   workflow_dispatch:
   push:
-    paths: ['post-install.sh', 'tests/**', '.github/workflows/post-install.yml', 'dot_*', 'dot_config/**', 'dot_local/**', '.chezmoiignore']
+    paths: ['post-install.sh', 'tests/**', '.github/workflows/post-install.yml', 'dot_*', 'dot_config/**', 'dot_local/**', '.chezmoitemplates/**', '.chezmoiignore']
   pull_request:
-    paths: ['post-install.sh', 'tests/**', '.github/workflows/post-install.yml', 'dot_*', 'dot_config/**', 'dot_local/**', '.chezmoiignore']
+    paths: ['post-install.sh', 'tests/**', '.github/workflows/post-install.yml', 'dot_*', 'dot_config/**', 'dot_local/**', '.chezmoitemplates/**', '.chezmoiignore']
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:13', 'fedora:44', 'ubuntu:24.04', 'ubuntu:26.04']
+        image: ['debian:13', 'fedora:44', 'fedora:45', 'ubuntu:24.04', 'ubuntu:26.04']
         # A manual run also exercises the combined package transaction.
         suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["all"]' || '["default","languages","documents","media"]') }}
     container: ${{ matrix.image }}
@@ -52,7 +52,7 @@ jobs:
             dnf install -y ShellCheck zip unzip jq tar gzip
           fi
           bash -n dot_bashrc
-          shellcheck -S error post-install.sh tests/*.sh
+          shellcheck -x -S warning post-install.sh tests/*.sh
           sudo -Hu desktop bash tests/post-install.sh
       - name: Install twice and compare packages, files and backups
         id: packages
@@ -83,6 +83,7 @@ jobs:
           # The /lb installer writes to .local/bin relative to its working directory.
           sudo -Hu desktop sh -c 'cd "$HOME" && exec sh ./install-chezmoi'
           sudo -Hu desktop /home/desktop/.local/bin/chezmoi --version
+          sudo -Hu desktop env PATH="/home/desktop/.local/bin:$PATH" bash tests/check-migration.sh
           for pass in 1 2; do
             sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" apply --less-interactive
             sudo -Hu desktop /home/desktop/.local/bin/chezmoi --source "$PWD" verify

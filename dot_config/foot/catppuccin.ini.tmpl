@@ -5,6 +5,9 @@ color=11111b f5e0dc
 [colors]
 {{ else -}}
 {{ if eq .chezmoi.osRelease.id "ubuntu" }}[colors]{{ else }}[colors-dark]{{ end }}
+# Alternative color theme, see man page foot.ini(5)
+# Same builtin defaults as [color], except for:
+# dim-blend-towards=white
 cursor=11111b f5e0dc
 {{ end -}}
 foreground=cdd6f4

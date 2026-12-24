@@ -1,0 +1,7 @@
+[lockscreen]
+blurred_desktop = false
+blur_intensity = 0.0
+tint_color = "#141414"
+tint_intensity = 0.45
+transition = ["fade"]
+transition_duration = 300

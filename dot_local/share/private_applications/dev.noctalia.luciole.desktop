@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Keywords=Luciole;Files;File Manager;folders;文件;文件管理器;
+GenericName=File Manager
+Comment=Browse and manage files
+Exec=luciole %F
+Icon=dev.noctalia.luciole
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;application/zip;application/x-tar;application/x-7z-compressed;application/vnd.rar;application/x-rar;application/x-rar-compressed;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/gzip;application/x-bzip2;application/x-xz;application/zstd;
+StartupNotify=true
+StartupWMClass=dev.noctalia.luciole

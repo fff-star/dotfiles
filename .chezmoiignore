@@ -2,3 +2,26 @@ README.md
 post-install.sh
 tests/
 .github/
+
+{{/* Respect a local opt-out without dropping Bash support on fresh installs. */}}
+{{ if and (not (stat (joinPath .chezmoi.homeDir ".bashrc"))) (stat (joinPath .chezmoi.homeDir ".bashrc.bak")) }}
+.bashrc
+{{ end }}
+{{ if not (lookPath "noctalia") }}
+.config/systemd/user/niri.service.wants/niri-noctalia.service
+{{ end }}
+{{ if not (lookPath "niri") }}
+.config/systemd/user/niri.service.wants/niri-display-menu.service
+{{ end }}
+{{ if not (stat "/usr/lib/systemd/user/foot-server.socket") }}
+.config/systemd/user/graphical-session.target.wants/foot-server.socket
+{{ end }}
+{{ if not (lookPath "luciole") }}
+.local/share/applications/dev.noctalia.luciole*.desktop
+{{ end }}
+{{ if not (lookPath "nautilus") }}
+.local/share/applications/org.gnome.Nautilus.desktop
+{{ end }}
+{{ if not (stat "/usr/bin/chatgpt") }}
+.local/share/applications/chatgpt.desktop
+{{ end }}

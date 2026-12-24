@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=SoftSwell-B-4.5dB
+Comment=Soft Swell Clear B, 286 Hz, +4.5 dB
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

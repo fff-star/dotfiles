@@ -60,7 +60,7 @@ if (( EUID != 0 )); then
 fi
 
 PRETTY_NAME=Test
-platforms=(debian:13 fedora:44 ubuntu:24.04 ubuntu:26.04)
+platforms=(debian:13 fedora:44 fedora:45 ubuntu:24.04 ubuntu:26.04)
 use_platform() {
     ID=${1%:*}
     VERSION_ID=${1#*:}
@@ -81,6 +81,13 @@ y'
     plan
     [[ $groups == '1 2 3 4 5 6 7 8 9' && $apply_dotfiles == no && $login == yes && $ice == yes && $nerd == yes ]]
     [[ " ${packages[*]} " == *' fcitx5-rime '* ]]
+    for pkg in python3-pyudev jq btop; do
+        [[ " ${packages[*]} " == *" $pkg "* ]] || die "Missing $pkg on $platform"
+    done
+    for pkg in niri noctalia luciole wl-mirror wf-recorder yazi lazygit; do
+        [[ " ${optional[*]} " == *" $pkg "* ]] || die "Missing optional $pkg on $platform"
+    done
+    [[ " ${optional[*]} " != *' dms-cli '* ]]
     for pkg in clangd clang-tools-extra rust-analyzer gopls; do
         [[ " ${packages[*]} " != *" $pkg "* ]] || die "Unexpected language server package $pkg on $platform"
     done
@@ -138,12 +145,44 @@ if (( EUID != 0 )); then
     echo 'PASS  independent chezmoi skip and apply'
 fi
 
+(
+    HOME="$root/migration"
+    old="$HOME/.config/niri"
+    new="$HOME/.config/niri-noctalia"
+    mkdir -p "$old/dms" "$new"
+    echo original > "$old/config.kdl"
+    echo custom > "$old/dms/local.kdl"
+    echo current > "$new/config.kdl"
+    if (( EUID != 0 )); then
+        chezmoi() { return 64; }
+        export -f chezmoi
+        printf '3\ny\nn\n' | ./post-install.sh > "$root/decline"
+        check "$root/decline" "Cancelled"
+        [[ ! -L $old && -f $old/dms/local.kdl ]]
+    fi
+    chezmoi() { [[ -L $old ]] || die "Migration did not prepare the symlink"; return 27; }
+    rc=0
+    apply_checkout || rc=$?
+    [[ $rc == 27 && ! -L $old ]]
+    check "$old/dms/local.kdl" custom
+    chezmoi() { [[ -L $old ]] || ln -s niri-noctalia "$old"; }
+    apply_checkout
+    apply_checkout
+    [[ -L $old && $(readlink "$old") == niri-noctalia ]]
+    check "$old/config.kdl" current
+    copies=("$HOME"/.config/niri-backup.*/niri/dms/local.kdl)
+    [[ ${#copies[@]} == 1 ]]
+    check "${copies[0]}" custom
+)
+echo 'PASS  niri migration, cancellation, rollback and idempotent reapply'
+
 mkdir -p "$rime/pinyin_simp.userdb" "$config/fcitx5" "$rime/sync"
 echo learned > "$rime/pinyin_simp.userdb/data"
 echo device > "$rime/sync/id"
 echo original > "$rime/default.custom.yaml"
 echo personal > "$rime/custom_phrase.txt"
 echo profile > "$config/fcitx5/profile"
+echo hotkeys > "$config/fcitx5/config"
 echo 'run_im ibus' > "$HOME/.xinputrc"
 fresh
 use_platform debian:13
@@ -160,6 +199,10 @@ check "$root/packages" 'apt-get install -y --no-remove'
 configure_input
 check "$backup/home/.xinputrc" 'run_im ibus'
 check "$backup/config/fcitx5/profile" profile
+check "$backup/config/fcitx5/config" hotkeys
+check "$config/fcitx5/config" '0=Shift_L'
+check "$rime/default.custom.yaml" 'accept: Control+g, send: Escape'
+[[ ! -e $rime/rime_ice.custom.yaml ]]
 check "$backup/data/fcitx5/rime/default.custom.yaml" original
 check "$config/environment.d/fcitx5.conf" GTK_IM_MODULE=fcitx
 check "$HOME/.xinputrc" 'run_im fcitx5'
@@ -194,6 +237,8 @@ for pass in 1 2; do
     check "$config/environment.d/fcitx5.conf" XMODIFIERS=@im=fcitx
     check "$config/autostart/org.fcitx.Fcitx5.desktop" Exec=fcitx5
     check "$rime/default.custom.yaml" F4
+    check "$rime/rime_ice.custom.yaml" 'switches/@0/reset'
+    check "$rime/default.custom.yaml" 'ascii_composer/switch_key/Shift_L'
     [[ $(sed -n 's/^    - schema: //p' "$rime/default.custom.yaml" | paste -sd ' ') == 'rime_ice pinyin_simp luna_pinyin double_pinyin_mspy' ]]
     check "$rime/custom_phrase.txt" personal
     check "$rime/pinyin_simp.userdb/data" learned
@@ -247,8 +292,9 @@ unset im_error
 echo 'PASS  Ubuntu 26.04 missing journal fallback and unrelated im-config errors'
 
 # Check the independent groups and optional packages on all targets.
-apt-cache() { printf 'Package: eza\nPackage: niri\n'; }
-dnf() { printf 'niri\nmpd\n'; }
+apt-cache() { printf 'Package: eza\nPackage: niri\nPackage: noctalia\n'; }
+dnf() { printf 'niri\nmpd\nnoctalia\n'; }
+have() { [[ $1 != ghostty ]] && command -v "$1" >/dev/null 2>&1; }
 for platform in "${platforms[@]}"; do
     use_platform "$platform"
     for groups in 4 5 7 8 9; do
@@ -260,6 +306,9 @@ for platform in "${platforms[@]}"; do
             4)
                 check "$root/packages" 'foot fuzzel wl-clipboard'
                 check "$root/packages" 'niri'
+                check "$root/packages" 'noctalia'
+                check "$root/packages" 'python3-pyudev'
+                check "$root/warnings" 'luciole unavailable'
                 check "$root/warnings" 'ghostty unavailable'
                 if grep -q 'ghostty' "$root/packages"; then die "Installed missing optional package"; fi ;;
             5) check "$root/packages" 'fontconfig'; check "$root/packages" 'unzip' ;;
@@ -270,6 +319,33 @@ for platform in "${platforms[@]}"; do
     done
 done
 echo 'PASS  Wayland, fonts, TeX, music, browser and unavailable optional packages'
+
+(
+    groups=4
+    have() { [[ $1 != ffmpeg && $1 != ffprobe ]]; }
+    use_platform fedora:45
+    plan
+    [[ " ${packages[*]} " == *' ffmpeg-free '* ]]
+    use_platform debian:13
+    plan
+    [[ " ${packages[*]} " == *' ffmpeg '* ]]
+    have() { return 0; }
+    plan
+    [[ " ${packages[*]} " != *ffmpeg* ]]
+)
+echo 'PASS  distribution FFmpeg selection and existing multimedia tools'
+
+(
+    groups=1 login=no
+    use_platform fedora:45
+    have() { return 0; }
+    plan
+    [[ " ${packages[*]} " != *' nodejs '* && " ${packages[*]} " != *' npm '* ]]
+    have() { [[ $1 != node && $1 != npm ]]; }
+    plan
+    [[ " ${packages[*]} " == *' nodejs npm '* ]]
+)
+echo 'PASS  reuse installed Node.js and npm, install both when missing'
 
 # No external downloads: use local archives to exercise curl/unzip failure paths.
 font_dir="$data/fonts/0xProto"

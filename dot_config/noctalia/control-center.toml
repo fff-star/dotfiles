@@ -1,0 +1,47 @@
+[shell.panel]
+control_center_placement = "floating"
+control_center_position = "auto"
+open_near_click_control_center = true
+
+[control_center]
+width = 600
+sidebar = "full"
+sidebar_section = "none"
+show_shortcut_labels = false
+show_avatar_border = false
+shortcuts = [
+    { type = "wifi" },
+    { type = "bluetooth" },
+    { type = "power_profile" },
+    { type = "caffeine" },
+    { type = "nightlight" },
+    { type = "notification" }
+]
+
+[control_center.media]
+show_visualizer = false
+
+[widget.network.actions]
+left = "panel-toggle control-center network"
+
+[widget.volume.actions]
+left = "panel-toggle control-center audio"
+
+[widget.battery.actions]
+left = "panel-toggle control-center power"
+
+[widget.charge_percent.actions]
+left = "panel-toggle control-center power"
+
+[widget.cpu.actions]
+left = "panel-toggle control-center system"
+
+[widget.ram.actions]
+left = "panel-toggle control-center system"
+
+[widget.clock.actions]
+left = "panel-toggle local/quiet-center:panel"
+right = "panel-toggle local/quiet-center:panel"
+
+[bar.default.dead_zone.actions]
+right = "panel-toggle local/quiet-center:panel"

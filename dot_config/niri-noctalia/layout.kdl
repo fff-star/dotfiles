@@ -1,0 +1,28 @@
+
+layout {
+    gaps 1.5
+
+    struts {
+        // Compensate for width rounding at 125% without shifting the visible edge.
+        right -0.25
+    }
+
+    border {
+        width 2
+    }
+
+    focus-ring {
+        width 1.5
+        // Foot NearBlack-OKLCH: bright0 and selection-background.
+        active-color "#999999"
+        inactive-color "#484848"
+    }
+}
+
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+    tiled-state true
+    draw-border-with-background false
+}
+

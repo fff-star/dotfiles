@@ -1,0 +1,175 @@
+[theme]
+source="custom"
+custom_palette="NearBlack-OKLCH"
+[bar.default]
+position="top"
+thickness=30
+capsule_thickness=0.76
+margin_ends=0
+padding=11
+widget_spacing=11
+radius=0
+radius_top_left=0
+radius_top_right=0
+radius_bottom_left=0
+radius_bottom_right=0
+shadow=false
+concave_edge_corners=false
+font_family="Inter"
+font_scale=0.90
+font_weight=400
+scale=1.14
+color="#d4d4d4"
+icon_color="#bcbcbc"
+start=["workspaces"]
+center=["clock","date"]
+end=["record_timer","group:tray_reveal","notifications","caffeine","quick_power","group_gap","battery","network","volume","stats_gap","cpu","ram"]
+
+[widget.group_gap]
+type="spacer"
+length=24
+interactive=false
+
+[widget.stats_gap]
+type="spacer"
+length=22
+interactive=false
+
+[widget.workspaces]
+font_family="JetBrains Mono"
+capsule_radius=0
+style="minimal"
+show_labels=true
+label_source="id"
+focused_color="#ffffff"
+occupied_color="#bcbcbc"
+empty_color="#808080"
+separator=" "
+
+[widget.workspaces.actions]
+scroll_up="workspace-switch prev"
+scroll_down="workspace-switch next"
+
+[widget.clock]
+font_family="JetBrains Mono"
+format="{:%H:%M}"
+color="#e0e0e0"
+font_weight=600
+font_scale=0.9874
+
+[widget.date]
+font_scale=0.9874
+type="clock"
+format="{:%a %d %b}"
+color="#bcbcbc"
+[widget.date.actions]
+left="panel-toggle local/quiet-center:panel"
+right="panel-toggle local/quiet-center:panel"
+
+[widget.active_window]
+display="icon_only"
+min_length=12
+icon_size=15
+
+# Bar Percent Left uses JetBrains Mono Medium and reserves three digits plus %.
+[widget.battery]
+scale=0.995
+font_scale=1.005025
+font_family="Bar Percent Left"
+font_weight=500
+display_mode="glyph"
+show_label=true
+label_content="percent"
+color="#e0e0e0"
+[widget.volume]
+scale=0.963
+font_scale=1.038422
+font_family="Bar Percent Left"
+font_weight=500
+show_label=true
+color="#e0e0e0"
+[widget.network]
+scale=1.03
+show_label=false
+
+# The two stat glyphs use the same canvas. Keep the readout size unchanged.
+[widget.cpu]
+custom_image_colorize=true
+custom_image="~/.config/noctalia/icons/bar-chip.svg"
+scale=0.99
+font_scale=1.010101
+font_family="Bar Percent Left"
+font_weight=500
+type="sysmon"
+stat="cpu_usage"
+visualization="none"
+glyph="cpu"
+
+[widget.ram]
+custom_image_colorize=true
+custom_image="~/.config/noctalia/icons/bar-memory.svg"
+scale=0.99
+font_scale=1.010101
+font_family="Bar Percent Left"
+font_weight=500
+type="sysmon"
+stat="ram_pct"
+visualization="none"
+glyph="gauge"
+[widget.launcher]
+glyph="triangle-filled"
+
+[widget.quick_power]
+scale=0.99
+type="local/quick-power:mode"
+
+[widget.caffeine]
+scale=1.00
+
+[widget.notifications]
+icon_color="#bcbcbc"
+scale=0.90
+
+[widget.notifications.actions]
+left="panel-toggle control-center notifications"
+right="notification-dnd-toggle"
+
+[widget.record_timer]
+type="local/recording:timer"
+
+# Retain the widget referenced by control-center.toml.
+[widget.charge_percent]
+type="battery"
+display_mode="none"
+show_label=true
+label_content="percent"
+
+# Inline tray. The first group member stays anchored at the right.
+[[bar.default.capsule_group]]
+id="tray_reveal"
+members=["tray_handle","tray_items"]
+fill="surface"
+border_width=0
+padding=0
+radius=0
+widget_spacing=11
+accordion=true
+accordion_direction="start"
+accordion_delay_ms=80
+accordion_duration=190
+
+[widget.tray_items]
+type="tray"
+drawer=false
+peek=false
+hide_passive=false
+colorize_icons=true
+icon_type="default"
+match_adjacent_spacing=true
+
+[widget.tray_handle]
+scale=1.055
+type="custom_button"
+glyph="chevron-left"
+icon_color="#bcbcbc"
+tooltip="System Tray"

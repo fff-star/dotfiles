@@ -5,6 +5,7 @@ set -euo pipefail
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 warn() { printf 'Warning: %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 
 select_platform() {
     case $ID in
@@ -47,8 +48,9 @@ Post-install  /  $PRETTY_NAME
                  C/C++ with GCC, Clang, CMake, Ninja and GDB
   2  Rust        Rust compiler and Cargo
   3  Go          Go toolchain
-  4  Wayland     foot, fuzzel, clipboard, screenshots, niri if available
-  5  Fonts       CJK, emoji and optional 0xProto Nerd Font
+  4  Wayland     foot, fuzzel, display menu, recording and clipboard tools
+                 niri, Noctalia, Luciole and Ghostty where available
+  5  Fonts       CJK, emoji, Inter, JetBrains Mono and optional 0xProto Nerd Font
   6  Chinese     Fcitx5, Rime, GTK/Qt, optional Rime Ice
   7  Documents   Zathura, XeLaTeX, Chinese TeX and latexmk (large)
   8  Music       MPD, mpc, ncmpcpp and music directories
@@ -116,12 +118,16 @@ distro_packages() {
 plan() {
     packages=() optional=()
     if selected 1; then
-        add git ca-certificates zsh tmux fzf fd-find bat zoxide ripgrep file chafa bash-completion jq
+        add git ca-certificates zsh tmux fzf fd-find bat zoxide ripgrep file chafa bash-completion jq btop
+        optional+=(lazygit yazi)
         have curl || add curl
         distro_packages 'vim' 'vim-X11 eza'
         if [[ $manager == apt-get ]]; then optional+=(eza); fi
         if [[ $login == yes ]]; then distro_packages passwd util-linux; fi
-        add make gcc unzip tar gzip python3 python3-pip nodejs npm
+        add make gcc unzip tar gzip python3 python3-pip
+        # Fedora's versioned nodejs*-bin packages can conflict with nodejs.
+        have node || add nodejs
+        have npm || add npm
         if [[ $manager == apt-get ]]; then
             add python3-pynvim python3-venv
             case $(uname -m) in
@@ -142,11 +148,24 @@ plan() {
     if selected 3; then distro_packages golang-go golang; fi
     if selected 4; then
         add foot fuzzel wl-clipboard grim slurp brightnessctl wireplumber xdg-desktop-portal-gtk
-        optional+=(niri xwayland-satellite ghostty dms-cli)
+        add python3 python3-pyudev jq
+        distro_packages 'libnotify-bin libglib2.0-bin libgtk-3-bin imagemagick' 'libnotify glib2 gtk3 ImageMagick'
+        optional+=(niri xwayland-satellite noctalia luciole gnome-system-monitor
+                   wl-mirror wf-recorder xdg-desktop-portal-gnome)
+        have ghostty || optional+=(ghostty)
+        # Do not replace an existing Fedora multimedia stack with ffmpeg-free.
+        if ! have ffmpeg || ! have ffprobe; then
+            distro_packages ffmpeg ffmpeg-free
+        fi
     fi
     if selected 5; then
         add fontconfig
         distro_packages 'fonts-noto-cjk fonts-noto-color-emoji' 'google-noto-sans-cjk-fonts google-noto-color-emoji-fonts'
+        if [[ $manager == apt-get ]]; then
+            optional+=(fonts-inter fonts-jetbrains-mono)
+        else
+            optional+=(rsms-inter-fonts jetbrains-mono-fonts twitter-twemoji-fonts)
+        fi
         if [[ $nerd == yes ]]; then
             add unzip ca-certificates diffutils
             have curl || add curl
@@ -190,7 +209,7 @@ summary() {
     if selected 6; then
         echo "Set up Fcitx5 for $session (US keyboard + Rime). Keep IBus installed."
         echo "Set login environment, autostart, profile and Rime F4 menu. Rime Ice: $ice."
-        echo "Replace $config/fcitx5/profile and $data/fcitx5/rime/default.custom.yaml."
+        echo "Update Fcitx5 shortcuts, profile and Rime key bindings. Set Ice defaults only when selected."
         if [[ $manager == apt-get ]]; then
             echo "Select fcitx5 via im-config (~/.xinputrc)."
         else
@@ -200,7 +219,13 @@ summary() {
         echo "Leave learned words, sync data and unrelated files in place."
     fi
     if selected 8; then echo "Prepare Music, playlists and lyrics directories."; fi
-    if [[ $apply_dotfiles == yes ]]; then echo "Run chezmoi apply from $repo (prompt on existing changes)."; fi
+    if [[ $apply_dotfiles == yes ]]; then
+        echo "Run chezmoi apply from $repo (prompt on existing changes)."
+        echo "Use ~/.config/niri -> niri-noctalia, user services and local Noctalia plugins."
+        if [[ -d $HOME/.config/niri && ! -L $HOME/.config/niri ]]; then
+            echo "An existing niri directory needs a separate confirmation and backup before migration."
+        fi
+    fi
 }
 
 install_packages() {
@@ -213,7 +238,7 @@ install_packages() {
         if [[ $manager == dnf ]]; then
             available=$(dnf -q repoquery --queryformat '%{name}\n' "${optional[@]}") || die "DNF repository query failed."
         else
-            available=$(apt-cache dumpavail | sed -n 's/^Package: //p')
+            available=$(apt-cache dumpavail | sed -n 's/^Package: //p') || die "APT repository query failed."
         fi
         for pkg in "${optional[@]}"; do
             if grep -Fxq "$pkg" <<< "$available"; then add "$pkg"
@@ -230,7 +255,7 @@ install_packages() {
 # Replace individual files atomically. Preserve the old directory structure
 # in one private backup per run, including symlinks. Never mirror/delete trees.
 put() {
-    local src=$1 dest=$2 key=$3 tmp
+    local src=$1 dest=$2 key=$3 mode=${4:-0600} tmp
     if [[ -L $src ]]; then
         if [[ -L $dest && $(readlink "$src") == "$(readlink "$dest")" ]]; then return 0; fi
     elif [[ -f $dest ]] && cmp -s -- "$src" "$dest"; then
@@ -252,6 +277,7 @@ put() {
         ln -sfT -- "$(readlink "$src")" "$tmp"
     else
         cp -- "$src" "$tmp"
+        chmod "$mode" "$tmp"
     fi
     mv -fT -- "$tmp" "$dest"
 }
@@ -335,6 +361,11 @@ stage_ice() {
 
 configure_input() {
     local rime="$data/fcitx5/rime" file rel gtk=wayland
+    local defaults="$repo/.chezmoitemplates/rime-default.yaml"
+    local ice_patch="$repo/dot_local/share/private_fcitx5/private_rime/create_rime_ice.custom.yaml"
+    local hotkeys="$repo/dot_config/private_fcitx5/private_config"
+    [[ -s $defaults && -s $hotkeys ]] || die "Missing input presets. Run from the complete checkout."
+    if [[ $ice == yes && ! -s $ice_patch ]]; then die "Missing Rime Ice preset."; fi
     mkdir -p "$work/rime"
     if [[ $ice == yes ]]; then stage_ice; fi
     if [[ $manager == apt-get ]] && ! grep -Eq '^run_im[[:space:]]+fcitx5[[:space:]]*$' "$HOME/.xinputrc" 2>/dev/null; then
@@ -369,16 +400,11 @@ Name=rime
 [GroupOrder]
 0=Default
 EOF
-    {
-        echo 'patch:'
-        echo '  "switcher/fix_schema_list_order": true'
-        echo '  "switcher/hotkeys": [F4]'
-        echo '  "schema_list":'
-        if [[ $ice == yes ]]; then echo '    - schema: rime_ice'; fi
-        echo '    - schema: pinyin_simp'
-        echo '    - schema: luna_pinyin'
-        echo '    - schema: double_pinyin_mspy'
-    } > "$work/default.custom.yaml"
+    if [[ $ice == yes ]]; then
+        cp -- "$defaults" "$work/default.custom.yaml"
+    else
+        sed '/^    - schema: rime_ice$/d' "$defaults" > "$work/default.custom.yaml"
+    fi
     if [[ $session == x11 ]]; then gtk=fcitx; fi
     cat > "$work/fcitx5.conf" <<EOF
 GTK_IM_MODULE=$gtk
@@ -396,12 +422,20 @@ Exec=fcitx5
 NoDisplay=true
 EOF
 
+    # Keep newly created input directories private. Leave existing modes alone.
+    mkdir -p "$config" "$data"
+    (umask 077; mkdir -p "$config/fcitx5" "$rime")
     find "$work/rime" -type f -print0 > "$work/files"
     while IFS= read -r -d '' file; do
         rel=${file#"$work/rime/"}
         put "$file" "$rime/$rel" "data/fcitx5/rime/$rel"
     done < "$work/files"
-    put "$work/default.custom.yaml" "$rime/default.custom.yaml" data/fcitx5/rime/default.custom.yaml
+    # Match chezmoi's create-only presets inside the private Rime directory.
+    if [[ $ice == yes ]]; then
+        put "$ice_patch" "$rime/rime_ice.custom.yaml" data/fcitx5/rime/rime_ice.custom.yaml 0644
+    fi
+    put "$work/default.custom.yaml" "$rime/default.custom.yaml" data/fcitx5/rime/default.custom.yaml 0644
+    put "$hotkeys" "$config/fcitx5/config" config/fcitx5/config
     put "$work/profile" "$config/fcitx5/profile" config/fcitx5/profile
     put "$work/fcitx5.conf" "$config/environment.d/fcitx5.conf" config/environment.d/fcitx5.conf
     if [[ -f $work/im-config/.xinputrc ]]; then
@@ -434,6 +468,56 @@ install_font() {
     fi
 }
 
+# chezmoi now manages niri as a symlink. Keep the entire old tree, including
+# files outside version control, and restore it if applying the checkout fails.
+apply_checkout() {
+    local target="$HOME/.config/niri" saved='' rc
+    if [[ -d $target && ! -L $target ]]; then
+        saved=$(mktemp -d "$HOME/.config/niri-backup.XXXXXXXX") || return 1
+        mv -T -- "$target" "$saved/niri" || return 1
+        echo "Previous niri configuration saved in $saved/niri"
+        # Match the checkout before apply. Otherwise chezmoi considers the
+        # moved directory a user deletion and asks a second time on /dev/tty.
+        if ! ln -sT -- niri-noctalia "$target"; then
+            mv -T -- "$saved/niri" "$target"
+            return 1
+        fi
+    fi
+    if chezmoi --source "$repo" apply --less-interactive; then
+        if [[ -n $saved && ! -s $target/config.kdl ]]; then
+            rc=1
+        else
+            return 0
+        fi
+    else
+        rc=$?
+    fi
+    if [[ -n $saved ]]; then
+        if [[ -L $target && $(readlink "$target") == niri-noctalia ]]; then
+            mv -T -- "$target" "$saved/incomplete-link"
+        fi
+        if [[ ! -e $target && ! -L $target ]]; then
+            mv -T -- "$saved/niri" "$target"
+            warn "Restored the original niri directory."
+        else
+            warn "Unexpected file at $target. Recover the original directory from $saved/niri."
+        fi
+    fi
+    return "$rc"
+}
+
+check_desktop() {
+    local cfg="$HOME/.config" plugins="$HOME/.local/share/noctalia/plugins"
+    if have niri; then niri validate -c "$cfg/niri/config.kdl"; fi
+    if have noctalia; then
+        noctalia config validate
+        noctalia plugins lint "$plugins"/{quick-power,quiet-center,recording}
+    else
+        warn "Noctalia unavailable. Mod+D uses fuzzel. Apply again after installing Noctalia 5."
+    fi
+    echo "Start a new niri session for the user services. No running session was restarted."
+}
+
 main() {
     local dry=no
     local release_token=${POST_INSTALL_GITHUB_TOKEN:-}
@@ -448,7 +532,6 @@ main() {
     # shellcheck disable=SC1091
     source /etc/os-release
     select_platform
-    repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
     config=${XDG_CONFIG_HOME:-$HOME/.config}
     data=${XDG_DATA_HOME:-$HOME/.local/share}
     state=${XDG_STATE_HOME:-$HOME/.local/state}
@@ -459,6 +542,12 @@ main() {
     (( EUID != 0 )) || die "Run as your desktop user, without sudo."
     if [[ $apply_dotfiles == yes ]] && ! have chezmoi; then
         die "Applying dotfiles requires chezmoi. Install it first or answer no to skip this step."
+    fi
+    if [[ $apply_dotfiles == yes && -d $HOME/.config/niri && ! -L $HOME/.config/niri ]]; then
+        if ! ask "Back up the existing niri directory and switch to the Noctalia symlink? [y/N]" n; then
+            echo "Cancelled. No changes."
+            return
+        fi
     fi
     if ! ask "Proceed? [y/N]" n; then echo "Cancelled. No changes."; return; fi
     work=$(mktemp -d)
@@ -475,7 +564,10 @@ main() {
     if selected 6; then configure_input; fi
     if [[ $nerd == yes ]]; then install_font; fi
     if selected 8; then mkdir -p "$HOME/Music" "$config/mpd/playlists" "$data/lyrics"; fi
-    if [[ $apply_dotfiles == yes ]]; then chezmoi --source "$repo" apply --less-interactive; fi
+    if [[ $apply_dotfiles == yes ]]; then
+        apply_checkout
+        if selected 4; then check_desktop; fi
+    fi
     if [[ $login == yes ]]; then chsh -s "$(command -v zsh)"; fi
     echo "Done."
 }

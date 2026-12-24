@@ -1,0 +1,13 @@
+[Unit]
+Description=Niri display menu and HDMI hotplug
+PartOf=graphical-session.target
+After=niri.service
+BindsTo=niri.service
+
+[Service]
+ExecStart=%h/.local/bin/niri-display-menu
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=niri.service

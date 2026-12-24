@@ -1,0 +1,104 @@
+config_version = 20
+
+[audio]
+sound_theme = "SoftSwell-B-4.5dB"
+
+[control_center.calendar]
+show_events_card = false
+
+[lockscreen_widgets]
+enabled = true
+schema_version = 2
+widget_order = [ "minimal-time", "minimal-date", "lockscreen-login-box@eDP-1" ]
+
+    [lockscreen_widgets.grid]
+    cell_size = 16
+    major_interval = 4
+    visible = true
+
+    [lockscreen_widgets.widget."lockscreen-login-box@eDP-1"]
+    box_height = 70.0
+    box_width = 290.0
+    cx = 768.0
+    cy = 492.0
+    output = "eDP-1"
+    placement_height = 864.0
+    placement_width = 1536.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@eDP-1".settings]
+        background_color = "surface_container"
+        background_opacity = 0.0
+        background_radius = 32.0
+        center_password_text = true
+        input_opacity = 0.90000000000000002
+        input_radius = 32.0
+        layout = "compact"
+        show_caps_lock = true
+        show_keyboard_layout = false
+        show_login_button = false
+        show_media = false
+        show_media_controls = false
+        show_password_reveal = false
+        show_session_buttons = false
+        show_unlock_hint = false
+        show_weather = false
+
+    [lockscreen_widgets.widget.minimal-date]
+    box_height = 23.5
+    box_width = 120.0
+    cx = 768.0
+    cy = 408.0
+    output = "eDP-1"
+    placement_height = 864.0
+    placement_width = 1536.0
+    rotation = 0.0
+    type = "clock"
+
+        [lockscreen_widgets.widget.minimal-date.settings]
+        background = false
+        center_text = true
+        color = "#ffffff"
+        font_family = "0xProto Nerd Font"
+        format = "{:%a %d %b}"
+        shadow = true
+
+    [lockscreen_widgets.widget.minimal-time]
+    box_height = 64.0
+    box_width = 156.0
+    cx = 768.0
+    cy = 364.0
+    output = "eDP-1"
+    placement_height = 864.0
+    placement_width = 1536.0
+    rotation = 0.0
+    type = "clock"
+
+        [lockscreen_widgets.widget.minimal-time.settings]
+        background = false
+        center_text = true
+        color = "#ffffff"
+        font_family = "0xProto Nerd Font"
+        format = "{:%H:%M}"
+        shadow = true
+
+[plugins]
+enabled = [ "local/quick-power", "local/recording", "local/quiet-center" ]
+
+[shell]
+polkit_agent = true
+show_location = false
+
+    [shell.launcher]
+    compact = true
+
+[theme]
+builtin = "Noctalia"
+community_palette = "Oxocarbon"
+custom_palette = "NearBlack-Graphite"
+source = "custom"
+wallpaper_scheme = "m3-content"
+
+    [theme.templates]
+    builtin_ids = [ "luciole" ]

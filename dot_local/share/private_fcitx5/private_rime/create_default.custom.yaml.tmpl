@@ -1,0 +1,6 @@
+{{ $defaults := include ".chezmoitemplates/rime-default.yaml" -}}
+{{ if stat (joinPath .chezmoi.homeDir ".local/share/fcitx5/rime/rime_ice.schema.yaml") -}}
+{{ $defaults -}}
+{{ else -}}
+{{ $defaults | replace "    - schema: rime_ice\n" "" -}}
+{{ end -}}

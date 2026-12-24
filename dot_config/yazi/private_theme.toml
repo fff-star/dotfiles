@@ -1,0 +1,37 @@
+# NearBlack OKLCH
+[app]
+overall = { bg = "#141414" }
+
+[mgr]
+cwd = { fg = "#67d1d4" }
+find_keyword = { fg = "#d7bb72", bold = true, underline = true }
+find_position = { fg = "#d3acec", bold = true }
+border_style = { fg = "#808080" }
+count_copied = { fg = "#141414", bg = "#a0cd8e" }
+count_cut = { fg = "#141414", bg = "#f7a59f" }
+count_selected = { fg = "#141414", bg = "#fab387" }
+
+[tabs]
+active = { fg = "#141414", bg = "#fab387", bold = true }
+inactive = { fg = "#bcbcbc", bg = "#242424" }
+
+[mode]
+normal_main = { fg = "#141414", bg = "#fab387", bold = true }
+normal_alt = { fg = "#fab387", bg = "#242424" }
+select_main = { fg = "#141414", bg = "#67d1d4", bold = true }
+select_alt = { fg = "#67d1d4", bg = "#242424" }
+unset_main = { fg = "#141414", bg = "#f7a59f", bold = true }
+unset_alt = { fg = "#f7a59f", bg = "#242424" }
+
+[indicator]
+parent = { fg = "#e0e0e0", bg = "#303030" }
+current = { fg = "#ffffff", bg = "#484848", bold = true }
+preview = { fg = "#67d1d4", underline = true }
+
+[status]
+overall = { fg = "#e0e0e0", bg = "#242424" }
+perm_sep = { fg = "#999999" }
+perm_type = { fg = "#92c1fc" }
+perm_read = { fg = "#a0cd8e" }
+perm_write = { fg = "#d7bb72" }
+perm_exec = { fg = "#f7a59f" }

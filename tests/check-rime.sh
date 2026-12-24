@@ -14,6 +14,7 @@ trap cleanup EXIT
 : "${1:?Pass a freshly configured test HOME}"
 mkdir -p "$root/.config/fcitx5" "$root/.local/share/fcitx5"
 cp "$1/.config/fcitx5/profile" "$root/.config/fcitx5/"
+cp "$1/.config/fcitx5/config" "$root/.config/fcitx5/"
 cp -R "$1/.local/share/fcitx5/rime" "$root/.local/share/fcitx5/"
 build="$root/.local/share/fcitx5/rime/build"
 [[ ! -e $build ]] || { echo "Use a clean fixture without precompiled dictionaries."; exit 1; }
@@ -32,6 +33,8 @@ for ((i=0; i<240; i++)); do
             grep -q "schema: $schema" "$build/default.yaml"
         done
         grep -q 'F4' "$build/default.yaml"
+        grep -q 'Control+g' "$build/default.yaml"
+        grep -q 'Shift_L: noop' "$build/default.yaml"
         echo 'PASS  Fcitx5 loaded Rime, deployed Ice and found all four schemas'
         exit 0
     fi
