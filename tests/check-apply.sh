@@ -12,7 +12,15 @@ case ${1:-} in
 esac
 for pass in 1 2; do
     echo "Applying $1 dotfiles, pass $pass"
-    apply_checkout </dev/null
+    if ! apply_checkout </dev/null; then
+        echo "FAIL  $1 chezmoi apply on pass $pass (umask $(umask))" >&2
+        if [[ $1 != default ]]; then
+            # Only report permission changes, never the contents of user settings.
+            chezmoi --source "$repo" diff "$HOME/.local/share/fcitx5/rime/default.custom.yaml" |
+                sed -nE 's/^(old|new) mode /FAIL  Rime \1 mode /p' >&2
+        fi
+        exit 1
+    fi
     if [[ $1 == default ]]; then
         core_chezmoi verify
         [[ -s $HOME/.bashrc && -s $HOME/.zshrc && -s $HOME/.config/nvim/init.lua ]]

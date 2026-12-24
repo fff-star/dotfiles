@@ -244,6 +244,23 @@ done
 git init -q "$root/ice"
 git -C "$root/ice" add .
 git -C "$root/ice" -c user.name=Tester -c user.email=test@example.invalid commit -qm fixture
+for mask in 0002 0022 0077; do
+    (
+        umask "$mask"
+        fresh
+        config="$root/mode-$mask/config" data="$root/mode-$mask/data"
+        configure_input
+        : > "$work/reference"
+        expected=$(stat -c %a "$work/reference")
+        for preset in default rime_ice; do
+            [[ $(stat -c %a "$data/fcitx5/rime/$preset.custom.yaml") == "$expected" ]]
+        done
+        for dir in "$config/fcitx5" "$data/fcitx5" "$data/fcitx5/rime"; do
+            [[ $(stat -c %a "$dir") == 700 ]]
+        done
+    )
+done
+echo 'PASS  private Fcitx5 directories and Rime preset modes under three umasks'
 for pass in 1 2; do
     fresh
     configure_input

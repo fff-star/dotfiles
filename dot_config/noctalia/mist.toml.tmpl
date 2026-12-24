@@ -1,3 +1,4 @@
+{{ $legacy := includeTemplate "noctalia-legacy" . -}}
 [theme]
 source="custom"
 custom_palette="NearBlack-OKLCH"
@@ -44,7 +45,9 @@ label_source="id"
 focused_color="#ffffff"
 occupied_color="#bcbcbc"
 empty_color="#808080"
+{{- if not $legacy }}
 separator=" "
+{{- end }}
 
 [widget.workspaces.actions]
 scroll_up="workspace-switch prev"
@@ -161,10 +164,14 @@ accordion_duration=190
 [widget.tray_items]
 type="tray"
 drawer=false
+{{- if not $legacy }}
 peek=false
+{{- end }}
 hide_passive=false
+{{- if not $legacy }}
 colorize_icons=true
 icon_type="default"
+{{- end }}
 match_adjacent_spacing=true
 
 [widget.tray_handle]

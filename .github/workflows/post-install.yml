@@ -104,7 +104,7 @@ jobs:
             grep -E '^(PASS|SKIP|FAIL|Warning:|Error:)' /tmp/install.log >> "$GITHUB_STEP_SUMMARY" || true
             # Surface installer errors in the run annotations, even without log access.
             if [[ "${{ job.status }}" == failure ]]; then
-              grep -E '^(FAIL |Error: |E: |chezmoi: )' /tmp/install.log | tail -3 | while IFS= read -r line; do
+              grep -E '^(FAIL |Error: |ERROR |E: |chezmoi: )' /tmp/install.log | tail -3 | while IFS= read -r line; do
                 printf '::error::%s\n' "${line//%/%25}"
               done || true
             fi

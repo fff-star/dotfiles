@@ -193,6 +193,9 @@ local function artwork(p)
     return ui.row({width=artSize,height=artSize,align="center",justify="center"},{image})
 end
 function mediaView()
+    if not noctalia.mediaPlayer then
+        return placeholder("Media","music","Open media controls in Control Center",{details("media")})
+    end
     local p=noctalia.mediaPlayer()
     if not p then clearPreview();return placeholder("Media","music","No active player",{details("media")}) end
     local playing=p.status=="Playing"

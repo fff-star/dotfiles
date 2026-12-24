@@ -2,7 +2,7 @@ id = "local/quiet-center"
 name = "Quiet Center"
 author = "local"
 version = "1.0.5"
-plugin_api = 62
+plugin_api = {{ if includeTemplate "noctalia-legacy" . }}43{{ else }}62{{ end }}
 description = "Calendar, media, weather and local wallpapers in a compact panel."
 icon = "calendar"
 [[panel]]

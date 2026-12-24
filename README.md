@@ -28,6 +28,8 @@ When upgrading an older desktop checkout, run `./post-install.sh`, include group
 
 Start a new niri session to load the user services. On systems with Noctalia 5, the checkout includes the Quiet Center, power profile and recording timer plugins. Without Noctalia, Super+D opens fuzzel. Install Noctalia and apply again to enable the shell bindings. Luciole is optional and GTK remains available as a file chooser.
 
+On Fedora 44 with Noctalia 5.4, chezmoi renders compatible settings and plugin manifests. Quiet Center links to the Control Center for media controls when the player API is unavailable. Existing GUI settings are preserved.
+
 The layout uses a 2-pixel focus ring at 125% scaling on the 1920×1080 laptop panel. Review `dot_config/niri-noctalia/layout.kdl` when changing display scale. The proxy block is rendered only if the user's Clash Verge configuration directory exists. The local proxy port is 7897.
 
 | Shortcut | Action |

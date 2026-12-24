@@ -433,11 +433,12 @@ EOF
         rel=${file#"$work/rime/"}
         put "$file" "$rime/$rel" "data/fcitx5/rime/$rel"
     done < "$work/files"
-    # Match chezmoi's create-only presets inside the private Rime directory.
+    # Like chezmoi, let the user's umask set the mode of these create-only
+    # presets inside the private Rime directory (e.g. 0644 or 0664).
     if [[ $ice == yes ]]; then
-        put "$ice_patch" "$rime/rime_ice.custom.yaml" data/fcitx5/rime/rime_ice.custom.yaml 0644
+        put "$ice_patch" "$rime/rime_ice.custom.yaml" data/fcitx5/rime/rime_ice.custom.yaml '=rw'
     fi
-    put "$work/default.custom.yaml" "$rime/default.custom.yaml" data/fcitx5/rime/default.custom.yaml 0644
+    put "$work/default.custom.yaml" "$rime/default.custom.yaml" data/fcitx5/rime/default.custom.yaml '=rw'
     put "$hotkeys" "$config/fcitx5/config" config/fcitx5/config
     put "$work/profile" "$config/fcitx5/profile" config/fcitx5/profile
     put "$work/fcitx5.conf" "$config/environment.d/fcitx5.conf" config/environment.d/fcitx5.conf

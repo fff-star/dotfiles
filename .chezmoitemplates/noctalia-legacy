@@ -1,0 +1,6 @@
+{{- /* Noctalia 5.4 ships config 16 and plugin API 43. Use the newer
+       checkout defaults when preparing a machine without Noctalia. */ -}}
+{{- if lookPath "noctalia" -}}
+  {{- $version := regexFind "[0-9]+[.][0-9]+[.][0-9]+" (output "noctalia" "--version") -}}
+  {{- if and $version (semverCompare "<5.8.0" $version) }}true{{ end -}}
+{{- end -}}

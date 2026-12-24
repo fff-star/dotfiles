@@ -1,7 +1,9 @@
 [lockscreen]
 blurred_desktop = false
 blur_intensity = 0.0
+{{- if not (includeTemplate "noctalia-legacy" .) }}
 tint_color = "#141414"
+{{- end }}
 tint_intensity = 0.45
 transition = ["fade"]
 transition_duration = 300
